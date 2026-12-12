@@ -27,6 +27,10 @@
 		AA000513AAAAAAAAAAAA0002 /* CalendarService.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000513AAAAAAAAAAAA0001 /* CalendarService.swift */; };
 		AA000514AAAAAAAAAAAA0002 /* ReminderSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000514AAAAAAAAAAAA0001; };
 		AA000515AAAAAAAAAAAA0002 /* UrgentReminders.m in Sources */ = {isa = PBXBuildFile; fileRef = AA000515AAAAAAAAAAAA0001; };
+		AA000518AAAAAAAAAAAA0002 /* WidgetLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000518AAAAAAAAAAAA0001; };
+		AA000519AAAAAAAAAAAA0002 /* WidgetGrid.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000519AAAAAAAAAAAA0001; };
+		AA000520AAAAAAAAAAAA0002 /* SystemMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000520AAAAAAAAAAAA0001; };
+		AA000521AAAAAAAAAAAA0002 /* SystemWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000521AAAAAAAAAAAA0001; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -55,6 +59,10 @@
 		AA000515AAAAAAAAAAAA0001 /* UrgentReminders.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = UrgentReminders.m; sourceTree = "<group>"; };
 		AA000516AAAAAAAAAAAA0001 /* UrgentReminders.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = UrgentReminders.h; sourceTree = "<group>"; };
 		AA000517AAAAAAAAAAAA0001 /* NotchWidget-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "NotchWidget-Bridging-Header.h"; sourceTree = "<group>"; };
+		AA000518AAAAAAAAAAAA0001 /* WidgetLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetLayout.swift; sourceTree = "<group>"; };
+		AA000519AAAAAAAAAAAA0001 /* WidgetGrid.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetGrid.swift; sourceTree = "<group>"; };
+		AA000520AAAAAAAAAAAA0001 /* SystemMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemMonitor.swift; sourceTree = "<group>"; };
+		AA000521AAAAAAAAAAAA0001 /* SystemWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemWidgets.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -98,6 +106,9 @@
 				AA000504AAAAAAAAAAAA0001 /* SnipCapture.swift */,
 				AA000513AAAAAAAAAAAA0001 /* CalendarService.swift */,
 				AA000514AAAAAAAAAAAA0001 /* ReminderSync.swift */,
+				AA000520AAAAAAAAAAAA0001 /* SystemMonitor.swift */,
+				AA000519AAAAAAAAAAAA0001 /* WidgetGrid.swift */,
+				AA000518AAAAAAAAAAAA0001 /* WidgetLayout.swift */,
 				AA000516AAAAAAAAAAAA0001 /* UrgentReminders.h */,
 				AA000515AAAAAAAAAAAA0001 /* UrgentReminders.m */,
 				AA000517AAAAAAAAAAAA0001 /* NotchWidget-Bridging-Header.h */,
@@ -119,6 +130,7 @@
 				AA000510AAAAAAAAAAAA0001 /* WorkCard.swift */,
 				AA000511AAAAAAAAAAAA0001 /* AlarmView.swift */,
 				AA000512AAAAAAAAAAAA0001 /* SettingsView.swift */,
+				AA000521AAAAAAAAAAAA0001 /* SystemWidgets.swift */,
 			);
 			path = Cards;
 			sourceTree = "<group>";
@@ -198,6 +210,10 @@
 				AA000105AAAAAAAAAAAA0002 /* NotchContainerView.swift in Sources */,
 				AA000513AAAAAAAAAAAA0002 /* CalendarService.swift in Sources */,
 				AA000514AAAAAAAAAAAA0002 /* ReminderSync.swift in Sources */,
+				AA000521AAAAAAAAAAAA0002 /* SystemWidgets.swift in Sources */,
+				AA000520AAAAAAAAAAAA0002 /* SystemMonitor.swift in Sources */,
+				AA000519AAAAAAAAAAAA0002 /* WidgetGrid.swift in Sources */,
+				AA000518AAAAAAAAAAAA0002 /* WidgetLayout.swift in Sources */,
 				AA000515AAAAAAAAAAAA0002 /* UrgentReminders.m in Sources */,
 				AA000501AAAAAAAAAAAA0002 /* Theme.swift in Sources */,
 				AA000502AAAAAAAAAAAA0002 /* Formatting.swift in Sources */,

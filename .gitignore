@@ -1,1 +1,11 @@
 scripts/
+
+# Build output
+build/
+DerivedData/
+
+# Xcode per-user state
+xcuserdata/
+
+# macOS
+.DS_Store

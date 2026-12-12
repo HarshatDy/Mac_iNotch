@@ -26,8 +26,8 @@ final class NotchPanel: NSPanel {
 
 @MainActor
 final class NotchWindowController: NSWindowController {
-    /// Room for the largest panel (800 × ~510) plus its shadow.
-    private static let canvas = CGSize(width: 960, height: 640)
+    /// Room for the largest panel (800 × ~630 while editing widgets) plus its shadow.
+    private static let canvas = CGSize(width: 960, height: 760)
 
     private let state: NotchState
     private let snipper: SnipCaptureController

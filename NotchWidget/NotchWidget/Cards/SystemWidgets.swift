@@ -1,0 +1,444 @@
+import SwiftUI
+import AppKit
+
+// System widgets available from the widget basket. Each subscribes to the SystemMonitor feeds it
+// shows only while it's on screen.
+
+private extension View {
+    func feeds(_ feeds: SystemMonitor.Feed...) -> some View {
+        onAppear { feeds.forEach { SystemMonitor.shared.acquire($0) } }
+            .onDisappear { feeds.forEach { SystemMonitor.shared.release($0) } }
+    }
+}
+
+private enum SysFmt {
+    static func bytes(_ b: Double) -> String {
+        ByteCountFormatter.string(fromByteCount: Int64(b), countStyle: .memory)
+    }
+
+    static func rate(_ bps: Double) -> String {
+        bps < 1000 ? "\(Int(bps)) B/s" : ByteCountFormatter.string(fromByteCount: Int64(bps), countStyle: .decimal) + "/s"
+    }
+
+    static func minutes(_ m: Int) -> String {
+        m >= 60 ? "\(m / 60)h \(m % 60)m" : "\(m)m"
+    }
+
+    static func clock(_ s: Double) -> String {
+        let t = max(0, Int(s))
+        return String(format: "%d:%02d", t / 60, t % 60)
+    }
+}
+
+/// Big number with a smaller unit after it, e.g. "78 %".
+private struct BigValue: View {
+    let value: String
+    var unit: String = ""
+    var size: CGFloat = 32
+    var color: Color = NT.label
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 2) {
+            Text(value).font(NT.rounded(size)).foregroundStyle(color)
+            if !unit.isEmpty {
+                Text(unit).font(NT.rounded(size * 0.45, .medium)).foregroundStyle(NT.secondary)
+            }
+        }
+        .monospacedDigit()
+        .lineLimit(1)
+        .minimumScaleFactor(0.6)
+    }
+}
+
+private struct Meter: View {
+    let value: Double
+    let color: Color
+    var height: CGFloat = 6
+
+    var body: some View {
+        GeometryReader { g in
+            ZStack(alignment: .leading) {
+                Capsule().fill(NT.track)
+                Capsule().fill(color)
+                    .frame(width: max(height, g.size.width * max(0, min(1, value))))
+                    .animation(.easeOut(duration: 0.4), value: value)
+            }
+        }
+        .frame(height: height)
+    }
+}
+
+// MARK: - Clock
+
+struct ClockWidget: View {
+    @Environment(NotchState.self) private var state
+    @Environment(\.widgetSpan) private var span
+
+    var body: some View {
+        let now = state.now
+        Card(spacing: 4) {
+            CardTitle(icon: .clock, color: NT.secondary) {
+                Text("Clock")
+            } right: {
+                Text(TimeZone.current.abbreviation() ?? "").fontWeight(.regular).foregroundStyle(NT.tertiary)
+            }
+            Spacer(minLength: 0)
+            Text(now.formatted(date: .omitted, time: .shortened))
+                .font(NT.rounded(span.cols > 1 || span.rows > 1 ? 46 : 34))
+                .monospacedDigit()
+                .foregroundStyle(NT.label)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+            Text(now.formatted(.dateTime.weekday(.wide).day().month(.wide)))
+                .font(NT.font(12))
+                .foregroundStyle(NT.secondary)
+                .lineLimit(1)
+        }
+    }
+}
+
+// MARK: - Battery
+
+struct BatteryWidget: View {
+    private let monitor = SystemMonitor.shared
+
+    var body: some View {
+        let b = monitor.battery
+        let color = b.map(Self.color) ?? NT.tertiary
+        Card(spacing: 8) {
+            CardTitle(icon: .battery, color: color) {
+                Text("Battery")
+            } right: {
+                if b?.charging == true { Icon(name: .bolt, size: 12, color: NT.green, stroke: 2) }
+            }
+            Spacer(minLength: 0)
+            if let b {
+                BigValue(value: "\(b.percent)", unit: "%", size: 34)
+                Meter(value: Double(b.percent) / 100, color: color)
+                Text(Self.status(b))
+                    .font(NT.font(11))
+                    .foregroundStyle(NT.secondary)
+                    .lineLimit(1)
+            } else {
+                Text("No battery")
+                    .font(NT.font(15, .semibold))
+                    .foregroundStyle(NT.label)
+                Text("This Mac runs on mains power.")
+                    .font(NT.font(11))
+                    .foregroundStyle(NT.tertiary)
+            }
+        }
+        .feeds(.battery)
+    }
+
+    private static func color(_ b: SystemMonitor.Battery) -> Color {
+        if b.charging || b.onAC { return NT.green }
+        return b.percent <= 10 ? NT.red : b.percent <= 20 ? NT.yellow : NT.green
+    }
+
+    private static func status(_ b: SystemMonitor.Battery) -> String {
+        if b.charging { return b.minutesToFull.map { "Charging · \(SysFmt.minutes($0)) to full" } ?? "Charging" }
+        if b.onAC { return b.percent >= 99 ? "Fully charged" : "On power adapter" }
+        return b.minutesToEmpty.map { "\(SysFmt.minutes($0)) left" } ?? "On battery"
+    }
+}
+
+// MARK: - CPU
+
+struct CPUWidget: View {
+    private let monitor = SystemMonitor.shared
+
+    var body: some View {
+        Card(spacing: 8) {
+            CardTitle(icon: .cpu, color: NT.indigo) { Text("CPU") }
+            BigValue(value: "\(Int((monitor.cpu * 100).rounded()))", unit: "%", size: 30)
+            Sparkline(values: monitor.cpuHistory, color: NT.indigo)
+                .frame(maxHeight: .infinity)
+        }
+        .feeds(.cpu)
+    }
+}
+
+private struct Sparkline: View {
+    let values: [Double]      // 0…1
+    let color: Color
+
+    var body: some View {
+        GeometryReader { g in
+            let pts = points(in: g.size)
+            ZStack {
+                if pts.count > 1 {
+                    Path { p in
+                        p.move(to: CGPoint(x: pts[0].x, y: g.size.height))
+                        pts.forEach { p.addLine(to: $0) }
+                        p.addLine(to: CGPoint(x: pts[pts.count - 1].x, y: g.size.height))
+                        p.closeSubpath()
+                    }
+                    .fill(LinearGradient(colors: [color.opacity(0.35), color.opacity(0)], startPoint: .top, endPoint: .bottom))
+                    Path { p in p.addLines(pts) }
+                        .stroke(color, style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round))
+                } else {
+                    Text("Measuring…").font(NT.font(11)).foregroundStyle(NT.tertiary)
+                }
+            }
+        }
+        .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.03)))
+        .clipShape(RoundedRectangle(cornerRadius: 6))
+    }
+
+    private func points(in size: CGSize) -> [CGPoint] {
+        let slots = 40
+        let step = size.width / CGFloat(slots - 1)
+        let start = slots - values.count
+        return values.enumerated().map { i, v in
+            CGPoint(x: CGFloat(start + i) * step, y: size.height - 2 - CGFloat(v) * (size.height - 4))
+        }
+    }
+}
+
+// MARK: - Memory
+
+struct MemoryWidget: View {
+    private let monitor = SystemMonitor.shared
+
+    var body: some View {
+        let share = monitor.memoryTotal > 0 ? monitor.memoryUsed / monitor.memoryTotal : 0
+        let color = share > 0.9 ? NT.red : share > 0.75 ? NT.yellow : NT.purple
+        Card(spacing: 8) {
+            CardTitle(icon: .memory, color: NT.purple) {
+                Text("Memory")
+            } right: {
+                Text("\(Int((share * 100).rounded()))%").foregroundStyle(color)
+            }
+            Spacer(minLength: 0)
+            BigValue(value: String(format: "%.1f", monitor.memoryUsed / 1_073_741_824), unit: "GB", size: 30)
+            Meter(value: share, color: color)
+            Text("of \(SysFmt.bytes(monitor.memoryTotal)) in use")
+                .font(NT.font(11))
+                .foregroundStyle(NT.secondary)
+                .lineLimit(1)
+        }
+        .feeds(.memory)
+    }
+}
+
+// MARK: - Network
+
+struct NetworkWidget: View {
+    @Environment(\.widgetSpan) private var span
+    private let monitor = SystemMonitor.shared
+
+    var body: some View {
+        Card(spacing: 8) {
+            CardTitle(icon: .network, color: NT.blue) {
+                Text("Network")
+            } right: {
+                HStack(spacing: 4) {
+                    Circle().fill(monitor.online ? NT.green : NT.red).frame(width: 6, height: 6)
+                    Text(monitor.interface).fontWeight(.regular).foregroundStyle(NT.secondary)
+                }
+            }
+            Spacer(minLength: 0)
+            let layout = span.cols > 1 ? AnyLayout(HStackLayout(spacing: 16)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+            layout {
+                rateRow(.arrowDown, "Down", monitor.downRate, NT.blue)
+                rateRow(.arrowUp, "Up", monitor.upRate, NT.green)
+            }
+        }
+        .feeds(.network)
+    }
+
+    private func rateRow(_ icon: NIcon, _ label: String, _ value: Double, _ color: Color) -> some View {
+        HStack(spacing: 6) {
+            Icon(name: icon, size: 13, color: color, stroke: 2.2)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(SysFmt.rate(value))
+                    .font(NT.rounded(span.cols > 1 ? 18 : 15))
+                    .monospacedDigit()
+                    .foregroundStyle(NT.label)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                Text(label).font(NT.font(10.5)).foregroundStyle(NT.tertiary)
+            }
+        }
+    }
+}
+
+// MARK: - Volume
+
+struct VolumeWidget: View {
+    private let monitor = SystemMonitor.shared
+
+    var body: some View {
+        Card(spacing: 8) {
+            CardTitle(icon: monitor.muted ? .speakerSlash : .speaker, color: NT.pink) {
+                Text("Volume")
+            } right: {
+                Text(monitor.outputName).fontWeight(.regular).foregroundStyle(NT.tertiary).truncationMode(.tail)
+            }
+            Spacer(minLength: 0)
+            if let volume = monitor.volume {
+                HStack(alignment: .firstTextBaseline) {
+                    BigValue(value: monitor.muted ? "Muted" : "\(Int((volume * 100).rounded()))",
+                             unit: monitor.muted ? "" : "%", size: monitor.muted ? 24 : 30,
+                             color: monitor.muted ? NT.secondary : NT.label)
+                    Spacer(minLength: 0)
+                    Button { monitor.toggleMute() } label: {
+                        Icon(name: monitor.muted ? .speakerSlash : .speaker, size: 13, stroke: 2)
+                    }
+                    .buttonStyle(MiniButtonStyle(size: 26))
+                    .help(monitor.muted ? "Unmute" : "Mute")
+                }
+                VolumeSlider(value: monitor.muted ? 0 : Double(volume)) { monitor.setVolume(Float($0)) }
+            } else {
+                Text("This output’s volume is set on the device.")
+                    .font(NT.font(11))
+                    .foregroundStyle(NT.tertiary)
+            }
+        }
+        .feeds(.volume)
+    }
+}
+
+private struct VolumeSlider: View {
+    let value: Double
+    let onChange: (Double) -> Void
+    @State private var dragging: Double?
+
+    var body: some View {
+        GeometryReader { g in
+            let v = dragging ?? value
+            ZStack(alignment: .leading) {
+                Capsule().fill(NT.track).frame(height: 6)
+                Capsule().fill(NT.pink).frame(width: max(6, g.size.width * v), height: 6)
+                Circle().fill(Color.white)
+                    .frame(width: 14, height: 14)
+                    .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
+                    .offset(x: (g.size.width - 14) * v)
+            }
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
+                let x = max(0, min(1, drag.location.x / max(1, g.size.width)))
+                dragging = x
+                onChange(x)
+            }.onEnded { _ in dragging = nil })
+        }
+        .frame(height: 16)
+    }
+}
+
+// MARK: - Now Playing
+
+struct NowPlayingWidget: View {
+    @Environment(NotchState.self) private var state
+    @Environment(\.widgetSpan) private var span
+    private let monitor = SystemMonitor.shared
+
+    var body: some View {
+        Card(spacing: 8) {
+            CardTitle(icon: .music, color: NT.pink) {
+                Text("Now Playing")
+            } right: {
+                if let np = monitor.nowPlaying { Text(np.app).fontWeight(.regular).foregroundStyle(NT.tertiary) }
+            }
+            if let np = monitor.nowPlaying {
+                let elapsed = min(np.duration, np.position + (np.playing ? state.now.timeIntervalSince(np.fetchedAt) : 0))
+                HStack(spacing: 12) {
+                    AppIcon(bundleID: np.bundleID)
+                        .frame(width: span.rows > 1 ? 72 : 44, height: span.rows > 1 ? 72 : 44)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Marquee(text: np.title)
+                            .font(NT.font(span.rows > 1 ? 16 : 14, .semibold))
+                            .foregroundStyle(NT.label)
+                        Text(np.artist)
+                            .font(NT.font(12))
+                            .foregroundStyle(NT.secondary)
+                            .lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 0)
+                HStack(spacing: 8) {
+                    Text(SysFmt.clock(elapsed)).font(NT.font(10.5)).monospacedDigit().foregroundStyle(NT.tertiary)
+                    Meter(value: np.duration > 0 ? elapsed / np.duration : 0, color: NT.pink, height: 4)
+                    Text(SysFmt.clock(np.duration)).font(NT.font(10.5)).monospacedDigit().foregroundStyle(NT.tertiary)
+                    HStack(spacing: 4) {
+                        Button { monitor.mediaCommand("previous track") } label: { Icon(name: .backward, size: 11, stroke: 2) }
+                        Button { monitor.mediaCommand("playpause") } label: { Icon(name: np.playing ? .pause : .play, size: 12, stroke: 2) }
+                            .buttonStyle(MiniButtonStyle(size: 28, background: Color.white.opacity(0.18), hoverBackground: Color.white.opacity(0.28)))
+                        Button { monitor.mediaCommand("next track") } label: { Icon(name: .forward, size: 11, stroke: 2) }
+                    }
+                    .buttonStyle(MiniButtonStyle(size: 24))
+                }
+            } else {
+                Spacer(minLength: 0)
+                Text("Nothing playing")
+                    .font(NT.font(14, .semibold))
+                    .foregroundStyle(NT.label)
+                Text("Play something in Music or Spotify.")
+                    .font(NT.font(11))
+                    .foregroundStyle(NT.tertiary)
+                Spacer(minLength: 0)
+            }
+        }
+        .feeds(.nowPlaying)
+    }
+}
+
+private struct AppIcon: View {
+    let bundleID: String
+
+    var body: some View {
+        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
+            Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().aspectRatio(contentMode: .fit)
+        } else {
+            Icon(name: .music, size: 24, color: NT.pink)
+        }
+    }
+}
+
+// MARK: - Microphone
+
+struct MicrophoneWidget: View {
+    @Environment(\.widgetSpan) private var span
+    private let monitor = SystemMonitor.shared
+
+    var body: some View {
+        let muted = monitor.micMuted
+        Card(spacing: 8) {
+            CardTitle(icon: muted ? .micSlash : .mic, color: NT.orange) {
+                Text("Microphone")
+            } right: {
+                if monitor.micInUse {
+                    HStack(spacing: 4) {
+                        Circle().fill(NT.orange).frame(width: 6, height: 6).pulsing(1.6)
+                        Text("Live").foregroundStyle(NT.orange)
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+            HStack(spacing: 10) {
+                Icon(name: muted ? .micSlash : .mic, size: 20, color: muted ? NT.red : (monitor.micInUse ? NT.orange : NT.secondary), stroke: 2)
+                    .frame(width: 38, height: 38)
+                    .background(Circle().fill(Color.white.opacity(0.08)))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(muted ? "Muted" : monitor.micInUse ? "In use" : "Not in use")
+                        .font(NT.font(14, .semibold))
+                        .foregroundStyle(NT.label)
+                    Text(monitor.micName)
+                        .font(NT.font(11))
+                        .foregroundStyle(NT.tertiary)
+                        .lineLimit(1)
+                }
+                if span.cols > 1 {
+                    Spacer(minLength: 0)
+                    Btn(variant: muted ? .prom : .glass, small: true, title: muted ? "Unmute" : "Mute") { monitor.toggleMicMute() }
+                }
+            }
+            if span.cols == 1 {
+                Btn(variant: muted ? .prom : .glass, small: true, title: muted ? "Unmute" : "Mute", stretch: true) { monitor.toggleMicMute() }
+            }
+        }
+        .feeds(.microphone)
+    }
+}

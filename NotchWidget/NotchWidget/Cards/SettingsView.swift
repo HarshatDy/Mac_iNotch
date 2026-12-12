@@ -196,7 +196,7 @@ private struct ReminderSyncSection: View {
     private var detail: String {
         switch sync.access {
         case .notDetermined:
-            return "Sync Up Next, Brain Dump and timer alerts through Apple Reminders so they reach your iPhone and Watch."
+            return "Sync Heads Up, Brain Dump and timer alerts through Apple Reminders so they reach your iPhone and Watch."
         case .denied:
             return "Notcheee needs access to Reminders to send alerts to your iPhone and Watch."
         case .granted:

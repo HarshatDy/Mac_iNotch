@@ -1,0 +1,391 @@
+import AppKit
+import CoreAudio
+import AudioToolbox
+import IOKit.ps
+import Network
+import Darwin
+
+/// Live system data for the system widgets. Each widget `acquire`s the feeds it shows while it's on
+/// screen and `release`s them when it goes away, so nothing is polled while the panel is closed.
+@Observable
+@MainActor
+final class SystemMonitor {
+    static let shared = SystemMonitor()
+
+    enum Feed: CaseIterable { case cpu, memory, battery, network, volume, microphone, nowPlaying }
+
+    struct Battery: Equatable {
+        var percent: Int
+        var charging: Bool
+        var onAC: Bool
+        var minutesToEmpty: Int?
+        var minutesToFull: Int?
+    }
+
+    struct NowPlaying: Equatable {
+        var app: String
+        var bundleID: String
+        var title: String
+        var artist: String
+        var playing: Bool
+        var position: Double
+        var duration: Double
+        var fetchedAt: Date
+    }
+
+    // CPU / memory
+    private(set) var cpu: Double = 0
+    private(set) var cpuHistory: [Double] = []
+    private(set) var memoryUsed: Double = 0                     // bytes
+    let memoryTotal = Double(ProcessInfo.processInfo.physicalMemory)
+    // Battery (nil on Macs without one)
+    private(set) var battery: Battery?
+    // Network
+    private(set) var online = true
+    private(set) var interface = "—"
+    private(set) var downRate: Double = 0                       // bytes/s
+    private(set) var upRate: Double = 0
+    // Output volume
+    private(set) var volume: Float?
+    private(set) var muted = false
+    private(set) var outputName = ""
+    // Microphone
+    private(set) var micInUse = false
+    private(set) var micMuted = false
+    private(set) var micName = ""
+    // Music / Spotify
+    private(set) var nowPlaying: NowPlaying?
+
+    @ObservationIgnored private var users: [Feed: Int] = [:]
+    @ObservationIgnored private var timer: Timer?
+    @ObservationIgnored private var prevTicks: (idle: UInt64, total: UInt64)?
+    @ObservationIgnored private var prevBytes: (rx: UInt64, tx: UInt64, at: Date)?
+    @ObservationIgnored private var pathMonitor: NWPathMonitor?
+    @ObservationIgnored private var micVolumeBeforeMute: Float = 1
+    @ObservationIgnored private let scriptQueue = DispatchQueue(label: "com.harshat.NotchWidget.nowplaying")
+
+    private init() {}
+
+    // MARK: Subscriptions
+
+    func acquire(_ feed: Feed) {
+        users[feed, default: 0] += 1
+        if feed == .network, pathMonitor == nil { startPathMonitor() }
+        if timer == nil {
+            let t = Timer(timeInterval: 2, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.poll() }
+            }
+            RunLoop.main.add(t, forMode: .common)
+            timer = t
+        }
+        poll(only: feed)
+    }
+
+    func release(_ feed: Feed) {
+        users[feed, default: 1] -= 1
+        if users.values.allSatisfy({ $0 <= 0 }) {
+            timer?.invalidate()
+            timer = nil
+            prevBytes = nil
+        }
+    }
+
+    private func active(_ feed: Feed) -> Bool { (users[feed] ?? 0) > 0 }
+
+    private func poll(only feed: Feed? = nil) {
+        for f in Feed.allCases where (feed == nil || feed == f) && active(f) {
+            switch f {
+            case .cpu:        updateCPU()
+            case .memory:     updateMemory()
+            case .battery:    updateBattery()
+            case .network:    updateThroughput()
+            case .volume:     updateVolume()
+            case .microphone: updateMicrophone()
+            case .nowPlaying: refreshNowPlaying()
+            }
+        }
+    }
+
+    // MARK: CPU
+
+    private func updateCPU() {
+        var info = host_cpu_load_info()
+        var count = mach_msg_type_number_t(MemoryLayout<host_cpu_load_info>.stride / MemoryLayout<integer_t>.stride)
+        let kr = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                host_statistics(mach_host_self(), HOST_CPU_LOAD_INFO, $0, &count)
+            }
+        }
+        guard kr == KERN_SUCCESS else { return }
+        let user = UInt64(info.cpu_ticks.0), sys = UInt64(info.cpu_ticks.1)
+        let idle = UInt64(info.cpu_ticks.2), nice = UInt64(info.cpu_ticks.3)
+        let total = user + sys + idle + nice
+        defer { prevTicks = (idle, total) }
+        guard let prev = prevTicks, total > prev.total else { return }
+        let dTotal = Double(total - prev.total), dIdle = Double(idle - prev.idle)
+        cpu = max(0, min(1, 1 - dIdle / dTotal))
+        cpuHistory = Array((cpuHistory + [cpu]).suffix(40))
+    }
+
+    // MARK: Memory
+
+    private func updateMemory() {
+        var stats = vm_statistics64()
+        var count = mach_msg_type_number_t(MemoryLayout<vm_statistics64>.stride / MemoryLayout<integer_t>.stride)
+        let kr = withUnsafeMutablePointer(to: &stats) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                host_statistics64(mach_host_self(), HOST_VM_INFO64, $0, &count)
+            }
+        }
+        guard kr == KERN_SUCCESS else { return }
+        let page = Double(vm_kernel_page_size)
+        // "Memory Used" as Activity Monitor reports it: app memory + wired + compressed.
+        let appPages = Double(stats.internal_page_count) - Double(stats.purgeable_count)
+        memoryUsed = (appPages + Double(stats.wire_count) + Double(stats.compressor_page_count)) * page
+    }
+
+    // MARK: Battery
+
+    private func updateBattery() {
+        guard let blob = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
+              let list = IOPSCopyPowerSourcesList(blob)?.takeRetainedValue() as? [CFTypeRef],
+              let info = list.lazy
+                .compactMap({ IOPSGetPowerSourceDescription(blob, $0)?.takeUnretainedValue() as? [String: Any] })
+                .first(where: { ($0[kIOPSTypeKey] as? String) == kIOPSInternalBatteryType })
+        else {
+            battery = nil
+            return
+        }
+        let current = info[kIOPSCurrentCapacityKey] as? Int ?? 0
+        let max = info[kIOPSMaxCapacityKey] as? Int ?? 100
+        let toEmpty = info[kIOPSTimeToEmptyKey] as? Int
+        let toFull = info[kIOPSTimeToFullChargeKey] as? Int
+        battery = Battery(percent: max > 0 ? Int((Double(current) / Double(max) * 100).rounded()) : current,
+                          charging: info[kIOPSIsChargingKey] as? Bool ?? false,
+                          onAC: (info[kIOPSPowerSourceStateKey] as? String) == kIOPSACPowerValue,
+                          minutesToEmpty: toEmpty.flatMap { $0 > 0 ? $0 : nil },
+                          minutesToFull: toFull.flatMap { $0 > 0 ? $0 : nil })
+    }
+
+    // MARK: Network
+
+    private func startPathMonitor() {
+        let m = NWPathMonitor()
+        m.pathUpdateHandler = { [weak self] path in
+            let online = path.status == .satisfied
+            let name = path.usesInterfaceType(.wifi) ? "Wi-Fi"
+                : path.usesInterfaceType(.wiredEthernet) ? "Ethernet"
+                : path.usesInterfaceType(.cellular) ? "Cellular"
+                : online ? "Connected" : "Offline"
+            Task { @MainActor in
+                self?.online = online
+                self?.interface = name
+            }
+        }
+        m.start(queue: DispatchQueue(label: "com.harshat.NotchWidget.path"))
+        pathMonitor = m
+    }
+
+    private func updateThroughput() {
+        var ifaddr: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&ifaddr) == 0, let first = ifaddr else { return }
+        defer { freeifaddrs(ifaddr) }
+        var rx: UInt64 = 0, tx: UInt64 = 0
+        for ptr in sequence(first: first, next: { $0.pointee.ifa_next }) {
+            let ifa = ptr.pointee
+            guard let addr = ifa.ifa_addr, addr.pointee.sa_family == UInt8(AF_LINK),
+                  let data = ifa.ifa_data, String(cString: ifa.ifa_name).hasPrefix("en") else { continue }
+            let d = data.assumingMemoryBound(to: if_data.self).pointee
+            rx += UInt64(d.ifi_ibytes)
+            tx += UInt64(d.ifi_obytes)
+        }
+        let now = Date()
+        defer { prevBytes = (rx, tx, now) }
+        guard let prev = prevBytes else { return }
+        let dt = now.timeIntervalSince(prev.at)
+        guard dt > 0.2, rx >= prev.rx, tx >= prev.tx else { return }   // 32-bit counters can wrap
+        downRate = Double(rx - prev.rx) / dt
+        upRate = Double(tx - prev.tx) / dt
+    }
+
+    // MARK: Output volume
+
+    private func updateVolume() {
+        guard let dev = Audio.defaultDevice(input: false) else {
+            volume = nil
+            return
+        }
+        volume = Audio.volume(dev, input: false)
+        muted = Audio.mute(dev, input: false) ?? false
+        outputName = Audio.name(dev) ?? ""
+    }
+
+    func setVolume(_ value: Float) {
+        guard let dev = Audio.defaultDevice(input: false) else { return }
+        Audio.setVolume(dev, input: false, max(0, min(1, value)))
+        if muted, value > 0 { Audio.setMute(dev, input: false, false) }
+        updateVolume()
+    }
+
+    func toggleMute() {
+        guard let dev = Audio.defaultDevice(input: false) else { return }
+        Audio.setMute(dev, input: false, !muted)
+        updateVolume()
+    }
+
+    // MARK: Microphone
+
+    private func updateMicrophone() {
+        guard let dev = Audio.defaultDevice(input: true) else {
+            micInUse = false
+            micName = "No microphone"
+            return
+        }
+        micInUse = Audio.isRunningSomewhere(dev)
+        micName = Audio.name(dev) ?? "Microphone"
+        if let m = Audio.mute(dev, input: true) {
+            micMuted = m
+        } else if let v = Audio.volume(dev, input: true) {
+            micMuted = v == 0
+        }
+    }
+
+    /// Mutes the default input using the device's mute switch, or by zeroing its input level.
+    func toggleMicMute() {
+        guard let dev = Audio.defaultDevice(input: true) else { return }
+        let target = !micMuted
+        if !Audio.setMute(dev, input: true, target) {
+            if target {
+                micVolumeBeforeMute = Audio.volume(dev, input: true).flatMap { $0 > 0 ? $0 : nil } ?? 1
+                Audio.setVolume(dev, input: true, 0)
+            } else {
+                Audio.setVolume(dev, input: true, micVolumeBeforeMute)
+            }
+        }
+        updateMicrophone()
+    }
+
+    // MARK: Now playing (Music / Spotify via AppleScript)
+
+    private static let players: [(bundleID: String, app: String, durationDivisor: Int)] = [
+        ("com.apple.Music", "Music", 1),
+        ("com.spotify.client", "Spotify", 1000),
+    ]
+
+    private func refreshNowPlaying() {
+        // Only ask apps that are already running — `tell application` would otherwise launch them.
+        let running = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
+        let candidates = Self.players.filter { running.contains($0.bundleID) }
+        guard !candidates.isEmpty else {
+            nowPlaying = nil
+            return
+        }
+        scriptQueue.async { [weak self] in
+            var best: NowPlaying?
+            for p in candidates {
+                let source = """
+                tell application id "\(p.bundleID)"
+                    if player state is stopped then return ""
+                    set t to current track
+                    return (name of t) & "||" & (artist of t) & "||" & (player position as text) & "||" & (((duration of t) / \(p.durationDivisor)) as text) & "||" & (player state as text)
+                end tell
+                """
+                guard let raw = Self.runScript(source), !raw.isEmpty else { continue }
+                let parts = raw.components(separatedBy: "||")
+                guard parts.count >= 5 else { continue }
+                let number = { (s: String) in Double(s.replacingOccurrences(of: ",", with: ".")) ?? 0 }
+                let info = NowPlaying(app: p.app, bundleID: p.bundleID, title: parts[0], artist: parts[1],
+                                      playing: parts[4].contains("playing"),
+                                      position: number(parts[2]), duration: number(parts[3]), fetchedAt: Date())
+                if best == nil || (info.playing && best?.playing == false) { best = info }
+            }
+            Task { @MainActor in self?.nowPlaying = best }
+        }
+    }
+
+    func mediaCommand(_ command: String) {
+        guard let np = nowPlaying else { return }
+        scriptQueue.async { [weak self] in
+            _ = Self.runScript("tell application id \"\(np.bundleID)\" to \(command)")
+            Task { @MainActor in self?.refreshNowPlaying() }
+        }
+    }
+
+    /// Runs on `scriptQueue` only (NSAppleScript isn't thread-safe, so it's confined to one queue).
+    nonisolated private static func runScript(_ source: String) -> String? {
+        var error: NSDictionary?
+        let result = NSAppleScript(source: source)?.executeAndReturnError(&error)
+        return error == nil ? result?.stringValue : nil
+    }
+}
+
+// MARK: - CoreAudio helpers
+
+private enum Audio {
+    static func defaultDevice(input: Bool) -> AudioDeviceID? {
+        var addr = AudioObjectPropertyAddress(
+            mSelector: input ? kAudioHardwarePropertyDefaultInputDevice : kAudioHardwarePropertyDefaultOutputDevice,
+            mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        var id = AudioDeviceID(0)
+        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        let st = AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, &size, &id)
+        return st == noErr && id != 0 ? id : nil
+    }
+
+    private static func address(_ selector: AudioObjectPropertySelector, input: Bool) -> AudioObjectPropertyAddress {
+        AudioObjectPropertyAddress(mSelector: selector,
+                                   mScope: input ? kAudioDevicePropertyScopeInput : kAudioDevicePropertyScopeOutput,
+                                   mElement: kAudioObjectPropertyElementMain)
+    }
+
+    static func volume(_ dev: AudioDeviceID, input: Bool) -> Float? {
+        var addr = address(kAudioHardwareServiceDeviceProperty_VirtualMainVolume, input: input)
+        guard AudioObjectHasProperty(dev, &addr) else { return nil }
+        var v = Float32(0)
+        var size = UInt32(MemoryLayout<Float32>.size)
+        return AudioObjectGetPropertyData(dev, &addr, 0, nil, &size, &v) == noErr ? v : nil
+    }
+
+    @discardableResult
+    static func setVolume(_ dev: AudioDeviceID, input: Bool, _ value: Float) -> Bool {
+        var addr = address(kAudioHardwareServiceDeviceProperty_VirtualMainVolume, input: input)
+        var v = Float32(value)
+        return AudioObjectSetPropertyData(dev, &addr, 0, nil, UInt32(MemoryLayout<Float32>.size), &v) == noErr
+    }
+
+    static func mute(_ dev: AudioDeviceID, input: Bool) -> Bool? {
+        var addr = address(kAudioDevicePropertyMute, input: input)
+        guard AudioObjectHasProperty(dev, &addr) else { return nil }
+        var v = UInt32(0)
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        return AudioObjectGetPropertyData(dev, &addr, 0, nil, &size, &v) == noErr ? v != 0 : nil
+    }
+
+    /// Returns false when the device has no settable mute switch.
+    @discardableResult
+    static func setMute(_ dev: AudioDeviceID, input: Bool, _ on: Bool) -> Bool {
+        var addr = address(kAudioDevicePropertyMute, input: input)
+        var settable = DarwinBoolean(false)
+        guard AudioObjectHasProperty(dev, &addr),
+              AudioObjectIsPropertySettable(dev, &addr, &settable) == noErr, settable.boolValue else { return false }
+        var v = UInt32(on ? 1 : 0)
+        return AudioObjectSetPropertyData(dev, &addr, 0, nil, UInt32(MemoryLayout<UInt32>.size), &v) == noErr
+    }
+
+    static func isRunningSomewhere(_ dev: AudioDeviceID) -> Bool {
+        var addr = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyDeviceIsRunningSomewhere,
+                                              mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        var v = UInt32(0)
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        return AudioObjectGetPropertyData(dev, &addr, 0, nil, &size, &v) == noErr && v != 0
+    }
+
+    static func name(_ dev: AudioDeviceID) -> String? {
+        var addr = AudioObjectPropertyAddress(mSelector: kAudioObjectPropertyName,
+                                              mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        var name: Unmanaged<CFString>?
+        var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+        guard AudioObjectGetPropertyData(dev, &addr, 0, nil, &size, &name) == noErr, let name else { return nil }
+        return name.takeRetainedValue() as String
+    }
+}

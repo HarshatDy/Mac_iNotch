@@ -50,6 +50,8 @@ extension Color {
 enum NIcon {
     case bell, bellSlash, play, pause, reset, plus, tray, check, xmark, speaker, watch
     case area, window, display, calendar, eye, scope, viewfinder, timer, chevronLeft, gear
+    case clock, battery, bolt, cpu, memory, network, speakerSlash, music, mic, micSlash
+    case backward, forward, grid, minus, resize, arrowDown, arrowUp
 
     var symbol: String {
         switch self {
@@ -74,6 +76,23 @@ enum NIcon {
         case .timer:       return "timer"
         case .chevronLeft: return "chevron.left"
         case .gear:        return "gearshape"
+        case .clock:        return "clock"
+        case .battery:      return "battery.75percent"
+        case .bolt:         return "bolt.fill"
+        case .cpu:          return "cpu"
+        case .memory:       return "memorychip"
+        case .network:      return "network"
+        case .speakerSlash: return "speaker.slash"
+        case .music:        return "music.note"
+        case .mic:          return "mic"
+        case .micSlash:     return "mic.slash"
+        case .backward:     return "backward.fill"
+        case .forward:      return "forward.fill"
+        case .grid:         return "square.grid.2x2"
+        case .minus:        return "minus"
+        case .resize:       return "arrow.up.left.and.arrow.down.right"
+        case .arrowDown:    return "arrow.down"
+        case .arrowUp:      return "arrow.up"
         }
     }
 }

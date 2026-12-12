@@ -38,13 +38,19 @@ private struct NotchShell: View {
                 .frame(width: state.hwWidth, height: state.hwHeight)
 
             if display == .open {
-                Button { state.showSettings = true } label: { Icon(name: .gear, size: 13, stroke: 1.9) }
-                    .buttonStyle(MiniButtonStyle())
-                    .help("Settings")
-                    .padding(.top, (state.hwHeight - 22) / 2)
-                    .padding(.trailing, 14)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                    .transition(.nwFade)
+                HStack(spacing: 6) {
+                    Button { state.toggleEditing() } label: { Icon(name: .grid, size: 12, stroke: 1.9) }
+                        .buttonStyle(MiniButtonStyle(background: state.editingWidgets ? NT.blue : Color.white.opacity(0.1),
+                                                     hoverBackground: state.editingWidgets ? Color(hex: 0x2491FF) : Color.white.opacity(0.2)))
+                        .help(state.editingWidgets ? "Done editing widgets" : "Edit widgets")
+                    Button { state.showSettings = true } label: { Icon(name: .gear, size: 13, stroke: 1.9) }
+                        .buttonStyle(MiniButtonStyle())
+                        .help("Settings")
+                }
+                .padding(.top, (state.hwHeight - 22) / 2)
+                .padding(.trailing, 14)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .transition(.nwFade)
             }
         }
         .frame(width: state.width, height: state.height, alignment: .top)
@@ -71,10 +77,17 @@ private struct NotchShell: View {
         let top = state.hwHeight + 8
         switch display {
         case .open:
-            OpenGrid()
-                .frame(width: state.width - 28, height: state.height - top - 14)
-                .padding(.top, top)
-                .transition(.nwIn)
+            VStack(spacing: 14) {
+                WidgetGrid()
+                    .frame(height: 506 + max(0, state.hwHeight - 32) - top - 14)
+                if state.editingWidgets {
+                    WidgetBasket()
+                        .transition(.opacity.combined(with: .move(edge: .bottom)))
+                }
+            }
+            .frame(width: state.width - 28, height: state.height - top - 14, alignment: .top)
+            .padding(.top, top)
+            .transition(.nwIn)
         case .settings:
             SettingsView()
                 .frame(width: state.width - 28, height: state.height - top - 14)
@@ -219,7 +232,7 @@ private struct HeaderBar: View {
             trailing
                 .font(NT.font(12, .medium))
                 .padding(.leading, 10)
-                .padding(.trailing, display == .open ? 44 : 16)
+                .padding(.trailing, display == .open ? 72 : 16)
                 .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .lineLimit(1)
@@ -335,32 +348,5 @@ private struct OutlineLayer: View {
         p.addArc(tangent1End: CGPoint(x: x1, y: yb), tangent2End: CGPoint(x: x1, y: 0), radius: r)
         p.addLine(to: CGPoint(x: x1, y: 0))
         return p
-    }
-}
-
-// MARK: - Expanded grid: day strip / focus · up next · inbox / snip · nudge
-
-private struct OpenGrid: View {
-    var body: some View {
-        GeometryReader { g in
-            let gap: CGFloat = 12
-            let unit = (g.size.width - 2 * gap) / 3.16
-            let wide = unit * 1.16
-            VStack(spacing: gap) {
-                DayStripCard()
-                    .fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: gap) {
-                    FocusCard().frame(width: wide)
-                    RemindersCard().frame(width: unit)
-                    InboxCard().frame(width: unit)
-                }
-                .frame(height: 204)
-                HStack(spacing: gap) {
-                    SnipsCard().frame(width: wide + unit + gap)
-                    WorkCard().frame(width: unit)
-                }
-                .frame(maxHeight: .infinity)
-            }
-        }
     }
 }

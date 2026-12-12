@@ -110,6 +110,7 @@ private enum Store {
     static let active    = "nw2_active_task"
     static let alert     = "nw2_alert"
     static let variant   = "nw2_variant"
+    static let widgets   = "nw2_widgets"
 
     static func load<T: Decodable>(_ key: String, default fallback: @autoclosure () -> T) -> T {
         guard let data = UserDefaults.standard.data(forKey: key),
@@ -153,6 +154,8 @@ final class NotchState {
     var activeTask: ActiveTask?  { didSet { Store.save(Store.active, activeTask); syncWorkTimer() } }
     var alertType: AlertType     { didSet { Store.save(Store.alert, alertType) } }
     var variant: RestingVariant  { didSet { Store.save(Store.variant, variant) } }
+    /// Widgets in the expanded panel, in layout order (see WidgetLayout).
+    var widgets: [PlacedWidget]  { didSet { Store.save(Store.widgets, widgets) } }
 
     // Transient
     var pomo = Pomodoro() { didSet { syncPomodoroTimer() } }
@@ -164,6 +167,8 @@ final class NotchState {
     var snipMode: SnipMode = .area
     var capturing = false
     var showSettings = false
+    /// Edit mode: widgets can be removed, resized and rearranged, and the basket is shown.
+    var editingWidgets = false
     private(set) var hover = false { didSet { syncSettings() } }
     private var focusedInputs: Set<String> = []
 
@@ -194,6 +199,7 @@ final class NotchState {
         activeTask = Store.load(Store.active, default: nil)
         alertType = Store.load(Store.alert, default: .sound)
         variant = Store.load(Store.variant, default: .short)
+        widgets = Store.load(Store.widgets, default: WidgetLayout.defaults)
         ReminderNotifier.sync(reminders)
         startTicker()
     }
@@ -212,7 +218,7 @@ final class NotchState {
     // MARK: - Derived
 
     var inputFocused: Bool { !focusedInputs.isEmpty }
-    var isOpen: Bool { !capturing && (hover || inputFocused) }
+    var isOpen: Bool { !capturing && (hover || inputFocused || editingWidgets) }
 
     var display: NotchDisplay {
         if alarm != nil { return .alarm }
@@ -233,7 +239,7 @@ final class NotchState {
 
     var height: CGFloat {
         switch display {
-        case .open:     return 506 + extraTop
+        case .open:     return 506 + extraTop + (editingWidgets ? Self.basketHeight : 0)
         case .settings: return 400 + extraTop
         case .alarm:    return 150 + extraTop
         case .compact:  return hwHeight
@@ -561,6 +567,50 @@ final class NotchState {
         startTask(task, since: Date().addingTimeInterval(-Double(task.min * 60 - 6)))
     }
 
+    // MARK: - Widgets (edit mode)
+
+    /// Extra panel height for the widget basket shown below the grid while editing.
+    static let basketHeight: CGFloat = 116
+
+    func toggleEditing() {
+        editingWidgets.toggle()
+        if editingWidgets { showSettings = false }
+    }
+
+    func addWidget(_ kind: WidgetKind) {
+        guard !widgets.contains(where: { $0.kind == kind }),
+              let size = WidgetLayout.sizeToAdd(kind, to: widgets) else { return }
+        widgets.append(PlacedWidget(kind: kind, size: size))
+    }
+
+    func removeWidget(_ id: UUID) {
+        widgets.removeAll { $0.id == id }
+    }
+
+    func canResize(_ id: UUID, to size: WidgetSize) -> Bool {
+        WidgetLayout.fits(widgets.map { $0.id == id ? PlacedWidget(id: $0.id, kind: $0.kind, size: size) : $0 })
+    }
+
+    func resizeWidget(_ id: UUID, to size: WidgetSize) {
+        guard canResize(id, to: size), let i = widgets.firstIndex(where: { $0.id == id }) else { return }
+        widgets[i].size = size
+    }
+
+    /// Moves a widget to `target`'s position in the order; ignored if the result wouldn't fit.
+    func moveWidget(_ id: UUID, to target: UUID) {
+        guard id != target,
+              let from = widgets.firstIndex(where: { $0.id == id }),
+              let to = widgets.firstIndex(where: { $0.id == target }) else { return }
+        var next = widgets
+        let item = next.remove(at: from)
+        next.insert(item, at: to)
+        if WidgetLayout.fits(next) { widgets = next }
+    }
+
+    func resetWidgets() {
+        widgets = WidgetLayout.defaults
+    }
+
     // MARK: - Hover / focus
 
     func pointerEntered() {
@@ -592,6 +642,7 @@ final class NotchState {
 
     func collapse() {
         enterTask?.cancel()
+        editingWidgets = false
         hover = false
         clearInputFocus()
     }

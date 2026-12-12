@@ -3,6 +3,7 @@ import SwiftUI
 /// Screen Snip: capture mode, capture button and the four most recent snips.
 struct SnipsCard: View {
     @Environment(NotchState.self) private var state
+    @Environment(\.widgetSpan) private var span
     @State private var copied: UUID?
 
     var body: some View {
@@ -32,16 +33,24 @@ struct SnipsCard: View {
                         .font(NT.font(12, .medium))
                         .foregroundStyle(NT.tertiary)
                         .frame(height: 16)
-                    HStack(alignment: .top, spacing: 0) {
-                        ForEach(0..<4, id: \.self) { i in
-                            if i > 0 { Spacer(minLength: 0) }
-                            if i < state.snips.count {
-                                let snip = state.snips[i]
-                                SnipThumb(snip: snip, copied: copied == snip.id, onCopy: { copy(snip.id) })
-                            } else {
-                                RoundedRectangle(cornerRadius: 8)
-                                    .strokeBorder(NT.fill, lineWidth: 1)
-                                    .frame(width: SnipThumb.tw, height: SnipThumb.th)
+                    // Two thumbnails per row in a 2-column widget, four when wider; a second row when tall.
+                    let perRow = span.cols >= 3 ? 4 : 2
+                    let rowCount = span.cols < 3 && span.rows > 1 ? 2 : 1
+                    VStack(alignment: .leading, spacing: 10) {
+                        ForEach(0..<rowCount, id: \.self) { row in
+                            HStack(alignment: .top, spacing: 0) {
+                                ForEach(0..<perRow, id: \.self) { col in
+                                    let i = row * perRow + col
+                                    if col > 0 { Spacer(minLength: 0) }
+                                    if i < state.snips.count {
+                                        let snip = state.snips[i]
+                                        SnipThumb(snip: snip, copied: copied == snip.id, onCopy: { copy(snip.id) })
+                                    } else {
+                                        RoundedRectangle(cornerRadius: 8)
+                                            .strokeBorder(NT.fill, lineWidth: 1)
+                                            .frame(width: SnipThumb.tw, height: SnipThumb.th)
+                                    }
+                                }
                             }
                         }
                     }

@@ -51,10 +51,10 @@ enum ReminderParser {
                 weekday = weekdays.firstIndex(of: String(name.lowercased().prefix(3)))
             }
 
-            if let m = take(#"\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)(?=\s)"#) {
+            if let m = take(#"\s+(?:at\s+)?(\d{1,2})(?::?([0-5]\d))?\s*(am|pm)(?=\s)"#) {
                 hh = (Int(m[1] ?? "") ?? 0) % 12 + ((m[3] ?? "").lowercased() == "pm" ? 12 : 0)
                 mm = Int(m[2] ?? "0") ?? 0
-            } else if let m = take(#"\s+at\s+(\d{1,2})(?::(\d{2}))?(?=\s)"#) {
+            } else if let m = take(#"\s+at\s+(\d{1,2})(?::?([0-5]\d))?(?=\s)"#) {
                 var h = Int(m[1] ?? "") ?? 0
                 if h < 8 { h += 12 }
                 hh = h
@@ -106,6 +106,16 @@ enum Fmt {
     }
 
     /// "Today, 6:00 PM" / "Tomorrow, …" / "Friday, …" / "28 Sep, …"
+    /// Compact form for narrow spaces: "7:30 AM", "Tmrw 7:30 AM", "Fri 7:30 AM", "28 Sep".
+    static func shortDue(_ d: Date, _ now: Date) -> String {
+        switch dayDiff(d, now) {
+        case 0:    return time(d)
+        case 1:    return "Tmrw \(time(d))"
+        case 2..<7: return "\(d.formatted(.dateTime.weekday(.abbreviated))) \(time(d))"
+        default:   return d.formatted(.dateTime.day().month(.abbreviated))
+        }
+    }
+
     static func due(_ d: Date, _ now: Date) -> String {
         let k = dayDiff(d, now)
         let day: String

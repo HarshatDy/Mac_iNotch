@@ -17,10 +17,12 @@ source is Apple Calendar (read-only).
 | **Resting notch** | Two styles, chosen in Settings: **Short bar** (next reminder on the left, timer minutes + ring on the right) or **Progress outline** (the running timer traces the notch edge). |
 | **Today** | Timeline from 7 AM to 11 PM with today's events from **Apple Calendar**, reminder dots and a now-line. Click the card to open Calendar. |
 | **Focus** | Pomodoro: 4 × 25-minute focus cycles, 5-minute breaks, 15-minute long break. Start / Pause / Resume / Reset, and a Sound or Watch alert. A full-width alarm drops down when a session ends. |
-| **Up Next** | Reminders typed in plain language, e.g. `Drink water 5pm`, `Pay fees in 40 min`, `Submit report on friday at 10:30am`. Hover a reminder to delete it. |
+| **Heads Up** | Reminders typed in plain language, e.g. `Drink water 5pm`, `Pay fees in 40 min`, `Submit report on friday at 10:30am`. Hover a reminder to delete it. |
 | **Inbox** | Quick capture for stray thoughts. Hover a row to turn it into a reminder or mark it done. |
 | **Screen Snip** | Area / window / screen capture UI with a drag-to-select overlay and the four most recent snips. *(UI only for now — no pixels are captured yet.)* |
 | **Working On** | Add tasks with a planned time (5–120 min). Click a task to start it; you get a macOS notification when the time runs out. While a task and a Pomodoro run together, the notch shows both timers as two layers — Pomodoro in orange/green, work in teal (yellow once time's up). |
+| **System widgets** | Optional, from the widget basket: **Clock**, **Battery**, **CPU** (with a usage graph), **Memory**, **Network** (live up/down speed), **Volume** (slider + mute), **Now Playing** (Music or Spotify, with controls) and **Microphone** (in-use indicator + mute). |
+| **Editable layout** | The expanded panel is a 4 × 3 grid. Add and remove widgets from the **widget basket**, drag to rearrange, and pick a size — Small 1×1, Wide 2×1, Tall 1×2, Large 2×2 or Full width 4×1. Empty space is always filled by stretching neighbouring widgets. |
 | **Settings** | Right-click the notch, or click the gear in the expanded panel. |
 
 Works on Macs without a notch too — it draws its own notch at the top centre of the screen.
@@ -164,13 +166,17 @@ Your data and permissions carry over.
 |---|---|
 | Expand the panel | Hover over the notch |
 | Open Settings | Right-click the notch, or click the gear in the expanded panel |
-| Add a reminder | Type in **Up Next** and press Return; the chip on the right shows the parsed time |
-| Delete a reminder | Hover it in **Up Next** → ✕ |
+| Add a reminder | Type in **Heads Up** and press Return; the chip on the right shows the parsed time |
+| Delete a reminder | Hover it in **Heads Up** → ✕ (the list scrolls) |
 | Start a task timer | **Working On** → **+** to add a task, then click its chip; **Done** to finish |
 | Open Calendar | Click the **Today** card |
+| Edit widgets | Click the grid button next to the gear. Then: **−** removes a widget, **⤢** picks its size, drag a widget onto another to swap places, click a tile in the **Widget Basket** to add it. **Done** (or the grid button) to finish, **Reset** for the default layout |
 | Quit | Menu bar timer icon → **Quit Notcheee** |
 
-The panel stays open while you're typing in a field, even if the pointer leaves it.
+The panel stays open while you're typing in a field or editing widgets, even if the pointer leaves it.
+
+The first time a **Now Playing** widget is shown, macOS asks to let Notcheee control Music or Spotify —
+it only talks to apps that are already running.
 
 ---
 

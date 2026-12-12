@@ -3,6 +3,7 @@ import SwiftUI
 /// "Up Next": the next reminder, two more after it, and a natural-language quick-add field.
 struct RemindersCard: View {
     @Environment(NotchState.self) private var state
+    @Environment(\.widgetSpan) private var span
     @State private var text = ""
     @State private var saved = false
 
@@ -17,7 +18,7 @@ struct RemindersCard: View {
 
         Card {
             CardTitle(icon: .bell, color: NT.blue) {
-                Text("Up Next")
+                Text("Heads Up")
             } right: {
                 if saved {
                     HStack(spacing: 3) {
@@ -30,29 +31,38 @@ struct RemindersCard: View {
                 }
             }
 
-            if let next = upcoming.first, let due = next.due {
-                NextReminder(reminder: next, due: due)
-            } else {
-                Text("No upcoming reminders")
-                    .font(NT.font(13))
-                    .foregroundStyle(NT.tertiary)
-            }
-
-            VStack(alignment: .leading, spacing: 5) {
-                ForEach(upcoming.dropFirst().prefix(2)) { r in
-                    LaterReminderRow(reminder: r)
+            // Whole queue scrolls, so every upcoming reminder is reachable at any widget size.
+            ScrollView(.vertical) {
+                VStack(alignment: .leading, spacing: 8) {
+                    if let next = upcoming.first, let due = next.due {
+                        NextReminder(reminder: next, due: due)
+                    } else {
+                        Text("Nothing coming up")
+                            .font(NT.font(13))
+                            .foregroundStyle(NT.tertiary)
+                    }
+                    if upcoming.count > 1 {
+                        VStack(alignment: .leading, spacing: 5) {
+                            ForEach(upcoming.dropFirst()) { r in
+                                LaterReminderRow(reminder: r)
+                            }
+                        }
+                    }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .scrollIndicators(.automatic)
             .frame(maxHeight: .infinity, alignment: .top)
-            .clipped()
 
             ZStack(alignment: .trailing) {
+                // Narrow (one-column) Up Next gets a compact chip so the text still has room.
+                let narrow = span.cols == 1
                 NTextField(id: "reminder", placeholder: "Drink water 5pm", text: $text,
-                           trailingInset: parsedDue != nil ? 132 : 10, onSubmit: submit)
+                           trailingInset: parsedDue == nil ? 10 : narrow ? 84 : 132, onSubmit: submit)
                 if let parsedDue {
                     HStack(spacing: 4) {
                         Icon(name: .calendar, size: 11, stroke: 2)
-                        Text(Fmt.due(parsedDue, now))
+                        Text(narrow ? Fmt.shortDue(parsedDue, now) : Fmt.due(parsedDue, now))
                     }
                     .font(NT.font(11, .medium))
                     .foregroundStyle(Color(hex: 0x6CB6FF))
