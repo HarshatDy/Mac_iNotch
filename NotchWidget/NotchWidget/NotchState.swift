@@ -67,7 +67,7 @@ struct InboxItem: Codable, Identifiable {
     var id = UUID()
     var text: String
     var t: Date
-    /// Identifier of the matching item in the "Brain Dump" Reminders list (nil until synced).
+    /// Identifier of the matching item in the Brain Dump's Reminders list (nil until synced).
     var ekID: String?
 }
 

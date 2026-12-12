@@ -1,6 +1,7 @@
 import SwiftUI
 
 /// "Brain Dump": quick capture for stray thoughts; each can be turned into a reminder or marked done.
+/// With Apple Reminders sync on, the title is a drop-down that picks which Reminders list it shows.
 struct InboxCard: View {
     @Environment(NotchState.self) private var state
     @State private var text = ""
@@ -10,7 +11,11 @@ struct InboxCard: View {
 
         Card {
             CardTitle(icon: .tray, color: NT.teal) {
-                Text("Brain Dump")
+                if ReminderSync.shared.isActive {
+                    BrainDumpListMenu()
+                } else {
+                    Text("Brain Dump")
+                }
             } right: {
                 if !items.isEmpty {
                     Text("\(items.count)")
@@ -50,6 +55,40 @@ struct InboxCard: View {
         guard !t.isEmpty else { return }
         state.addInbox(t)
         text = ""
+    }
+}
+
+/// Drop-down of the Reminders lists; the chosen one fills the Brain Dump.
+private struct BrainDumpListMenu: View {
+    private let sync = ReminderSync.shared
+
+    var body: some View {
+        Menu {
+            ForEach(sync.brainDumpLists) { list in
+                Button {
+                    sync.selectBrainDumpList(list.id)
+                } label: {
+                    if list.id == sync.brainDumpListID {
+                        Label(list.title, systemImage: "checkmark")
+                    } else {
+                        Text(list.title)
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Text(sync.brainDumpListTitle)
+                    .lineLimit(1)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 8, weight: .bold))
+            }
+            .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize(horizontal: false, vertical: true)
+        .help("Choose a Reminders list")
     }
 }
 

@@ -201,7 +201,7 @@ private struct ReminderSyncSection: View {
             return "Notcheee needs access to Reminders to send alerts to your iPhone and Watch."
         case .granted:
             if let error = sync.lastError, !sync.ready { return error }
-            return "Via Apple Reminders: “\(ReminderSync.upNextName)”, “\(ReminderSync.brainDumpName)” and “\(ReminderSync.timersName)” lists. Tip: turn off Reminders notifications on this Mac to avoid double alerts."
+            return "Via Apple Reminders: “\(ReminderSync.upNextName)”, “\(sync.brainDumpListTitle)” and “\(ReminderSync.timersName)” lists. Tip: turn off Reminders notifications on this Mac to avoid double alerts."
         }
     }
 }

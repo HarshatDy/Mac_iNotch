@@ -12,11 +12,17 @@ struct SyncedItem: Sendable {
     let created: Date?
 }
 
+/// A Reminders list the Brain Dump can show ("category" in the Brain Dump's drop-down).
+struct ReminderList: Identifiable, Equatable {
+    let id: String
+    let title: String
+}
+
 /// Mirrors Notcheee's data into Apple Reminders so it syncs over iCloud to iPhone and Apple Watch
 /// (no companion app needed — the Reminders app there shows the lists and rings the alarms).
 ///
 /// - "Notcheee"        ⇄ Up Next (two-way)
-/// - "Brain Dump"      ⇄ Brain Dump (two-way)
+/// - "Brain Dump"      ⇄ Brain Dump (two-way; any other list can be picked from the Brain Dump's drop-down)
 /// - "Notcheee Timers" ← Pomodoro / Working On end times, so the phone and watch alert when they finish
 ///
 /// Apple Reminders is the source of truth once access is granted; Notcheee keeps a local cache
@@ -36,6 +42,14 @@ final class ReminderSync {
     private(set) var access: Access
     private(set) var ready = false
     private(set) var lastError: String?
+    /// Lists the Brain Dump can show: every editable Reminders list except Notcheee's own two.
+    private(set) var brainDumpLists: [ReminderList] = []
+    /// The list the Brain Dump currently shows and adds to.
+    private(set) var brainDumpListID: String?
+
+    var brainDumpListTitle: String {
+        brainDumpLists.first { $0.id == brainDumpListID }?.title ?? Self.brainDumpName
+    }
 
     var isActive: Bool { access == .granted && ready }
 
@@ -106,6 +120,7 @@ final class ReminderSync {
         }
         ready = true
         lastError = nil
+        refreshLists()
         Self.log.notice("Reminders sync ready; Urgent API available: \(NTUrgentReminders.isAvailable, privacy: .public)")
         migrateLocalDataIfNeeded()
         upgradeExistingIfNeeded()
@@ -177,10 +192,43 @@ final class ReminderSync {
         }
     }
 
+    // MARK: - Brain Dump list choice
+
+    /// Shows a different Reminders list in the Brain Dump. New thoughts are added to it, and
+    /// marking one done completes it in Apple Reminders.
+    func selectBrainDumpList(_ id: String) {
+        guard isActive, id != brainDumpListID,
+              let cal = store.calendar(withIdentifier: id), cal.allowsContentModifications else { return }
+        brainDumpList = cal
+        brainDumpListID = id
+        UserDefaults.standard.set(id, forKey: Keys.brainDump)
+        state?.inbox = []
+        reload()
+    }
+
+    /// Re-reads the available lists (they can be added, renamed or deleted in the Reminders app) and
+    /// falls back to the "Brain Dump" list if the chosen one is gone.
+    private func refreshLists() {
+        let excluded = Set([upNextList, timersList].compactMap { $0?.calendarIdentifier })
+        brainDumpLists = store.calendars(for: .reminder)
+            .filter { $0.allowsContentModifications && !excluded.contains($0.calendarIdentifier) }
+            .map { ReminderList(id: $0.calendarIdentifier, title: $0.title) }
+            .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        if brainDumpList.flatMap({ store.calendar(withIdentifier: $0.calendarIdentifier) }) == nil {
+            brainDumpList = resolveList(Self.brainDumpName, key: Keys.brainDump, color: NSColor(NT.teal))
+            if let list = brainDumpList, !brainDumpLists.contains(where: { $0.id == list.calendarIdentifier }) {
+                brainDumpLists.append(ReminderList(id: list.calendarIdentifier, title: list.title))
+            }
+        }
+        brainDumpListID = brainDumpList?.calendarIdentifier
+    }
+
     // MARK: - Reading
 
     func reload() {
-        guard isActive, let upNext = upNextList, let brainDump = brainDumpList else { return }
+        guard isActive else { return }
+        refreshLists()
+        guard let upNext = upNextList, let brainDump = brainDumpList else { return }
         let upNextID = upNext.calendarIdentifier
         let brainDumpID = brainDump.calendarIdentifier
         let predicate = store.predicateForIncompleteReminders(withDueDateStarting: nil, ending: nil, calendars: [upNext, brainDump])

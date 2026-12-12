@@ -18,7 +18,7 @@ source is Apple Calendar (read-only).
 | **Today** | Timeline from 7 AM to 11 PM with today's events from **Apple Calendar**, reminder dots and a now-line. Click the card to open Calendar. |
 | **Focus** | Pomodoro: 4 × 25-minute focus cycles, 5-minute breaks, 15-minute long break. Start / Pause / Resume / Reset, and a Sound or Watch alert. A full-width alarm drops down when a session ends. |
 | **Heads Up** | Reminders typed in plain language, e.g. `Drink water 5pm`, `Pay fees in 40 min`, `Submit report on friday at 10:30am`. Hover a reminder to delete it. |
-| **Inbox** | Quick capture for stray thoughts. Hover a row to turn it into a reminder or mark it done. |
+| **Inbox** | Quick capture for stray thoughts. Hover a row to turn it into a reminder or mark it done. With Reminders sync on, the title is a drop-down of your Apple Reminders lists: pick one to show its reminders here, and marking one done completes it in Reminders. |
 | **Screen Snip** | Area / window / screen capture UI with a drag-to-select overlay and the four most recent snips. *(UI only for now — no pixels are captured yet.)* |
 | **Working On** | Add tasks with a planned time (5–120 min). Click a task to start it; you get a macOS notification when the time runs out. While a task and a Pomodoro run together, the notch shows both timers as two layers — Pomodoro in orange/green, work in teal (yellow once time's up). |
 | **System widgets** | Optional, from the widget basket: **Clock**, **Battery**, **CPU** (with a usage graph), **Memory**, **Network** (live up/down speed), **Volume** (slider + mute), **Now Playing** (Music or Spotify, with controls) and **Microphone** (in-use indicator + mute). |
