@@ -9,6 +9,13 @@ struct NotchRootView: View {
         ZStack(alignment: .top) {
             NotchShell()
             ProgressOutline()
+            if state.showsReviewBadge {
+                // Just left of the notch (menu bar apps live on the right); its label opens leftward on hover.
+                ReviewPendingBadge()
+                    .frame(width: NotchState.reviewBadgeSlot, alignment: .trailing)
+                    .offset(x: -(state.width / 2 + 8 + NotchState.reviewBadgeSlot / 2), y: (state.hwHeight - 20) / 2)
+                    .transition(.opacity)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .environment(state)
@@ -26,9 +33,12 @@ private struct NotchShell: View {
         ZStack(alignment: .top) {
             panelContent(display)
 
-            if display == .compact {
+            switch display {
+            case .compact:
                 if state.variant == .short { CompactBar().transition(.nwFade) }
-            } else {
+            case .activity, .capture:
+                EmptyView()   // their own row sits below the notch
+            default:
                 HeaderBar(display: display)
             }
 
@@ -67,6 +77,12 @@ private struct NotchShell: View {
                 .fill(Color.black)
                 .shadow(color: .black.opacity(0.45), radius: 25, y: 20)
         }
+        .background {
+            if display == .activity, state.prefs.bannerGlow, let activity = state.currentActivity {
+                ActivityGlow(activity: activity, radius: state.radius)
+                    .transition(.opacity)
+            }
+        }
         .animation(NT.ease(0.5), value: display)
         .animation(NT.ease(0.5), value: state.variant)
         .animation(NT.ease(0.5), value: state.width)
@@ -93,6 +109,27 @@ private struct NotchShell: View {
                 .frame(width: state.width - 28, height: state.height - top - 14)
                 .padding(.top, top)
                 .transition(.nwIn)
+        case .activity:
+            if let activity = state.currentActivity {
+                ActivityView(activity: activity)
+                    .frame(width: state.width, height: state.height)
+                    .transition(.nwFade)
+            }
+        case .capture:
+            QuickCaptureView()
+                .frame(width: state.width, height: state.height - state.hwHeight)
+                .padding(.top, state.hwHeight)
+                .transition(.nwIn)
+        case .review:
+            ReviewView()
+                .frame(width: state.width - 28, height: state.height - top - 14)
+                .padding(.top, top)
+                .transition(.nwIn)
+        case .music:
+            MusicPanel()
+                .frame(width: state.width - 28, height: state.height - top - 14)
+                .padding(.top, top)
+                .transition(.nwIn)
         case .alarm:
             if let alarm = state.alarm {
                 AlarmView(alarm: alarm)
@@ -112,16 +149,24 @@ private struct CompactBar: View {
     @Environment(NotchState.self) private var state
 
     var body: some View {
+        let music = state.barShowsMusic ? state.music : nil
         HStack(spacing: 0) {
-            HStack(spacing: 5) {
+            HStack(spacing: 6) {
+                if let music {
+                    BarCover(track: music, size: state.hwHeight - 12)
+                }
                 if let next = state.nextReminder, let due = next.due {
                     Icon(name: .bell, size: 12, color: NT.orange, stroke: 2.1)
                     Text(Fmt.shortCountdown(due, state.now))
                         .foregroundStyle(NT.label)
                         .monospacedDigit()
+                } else if let music {
+                    Marquee(text: music.title, gap: 24, speed: 22)
+                        .font(NT.font(11.5, .medium))
+                        .foregroundStyle(NT.label)
                 }
             }
-            .help(tooltip)
+            .help(music.map { "\($0.title) · \($0.artist)" + (tooltip.isEmpty ? "" : "\n\(tooltip)") } ?? tooltip)
             .padding(.leading, 14)
             .padding(.trailing, 6)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -143,7 +188,11 @@ private struct CompactBar: View {
     private var trailing: some View {
         let pomo = state.pomo
         HStack(spacing: 5) {
-            if let task = state.activeTask, !pomo.active {
+            if let music = state.barShowsMusic ? state.music : nil, !pomo.active, state.activeTask == nil {
+                // No timer running: the right side keeps the music company.
+                BarEqualizer(tint: SystemMonitor.shared.artworkTint ?? NT.pink)
+                    .help("\(music.title) · \(music.artist)")
+            } else if let task = state.activeTask, !pomo.active {
                 // Work timer alone
                 if task.overdue {
                     Text("\(task.min)m").foregroundStyle(NT.yellow)
@@ -174,6 +223,49 @@ private struct CompactBar: View {
             parts.append(task.overdue ? "\(task.title) · time’s up" : "\(task.title) \(Fmt.mmss(state.workRemaining))")
         }
         return parts.joined(separator: " · ")
+    }
+}
+
+/// The song's cover in the short bar (the player's icon until the cover loads).
+private struct BarCover: View {
+    let track: MiniTrack
+    let size: CGFloat
+    private let monitor = SystemMonitor.shared
+
+    var body: some View {
+        let cover = monitor.nowPlaying?.title == track.title ? monitor.artwork : nil
+        Group {
+            if let cover {
+                Image(nsImage: cover).resizable().aspectRatio(contentMode: .fill)
+            } else if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: track.bundleID) {
+                Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable()
+            } else {
+                Icon(name: .music, size: size * 0.6, color: NT.pink)
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: size * 0.22))
+        .overlay(RoundedRectangle(cornerRadius: size * 0.22).strokeBorder(Color.white.opacity(0.12), lineWidth: 0.5))
+        .animation(.easeOut(duration: 0.25), value: cover)
+    }
+}
+
+/// Three small bars bouncing in the short bar while music plays.
+private struct BarEqualizer: View {
+    let tint: Color
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1 / 30)) { ctx in
+            let t = ctx.date.timeIntervalSinceReferenceDate
+            HStack(alignment: .center, spacing: 2) {
+                ForEach(0..<3, id: \.self) { i in
+                    Capsule()
+                        .fill(tint)
+                        .frame(width: 2.5, height: 4 + 9 * abs(sin(t * (3.1 + Double(i) * 0.9) + Double(i))))
+                }
+            }
+            .frame(width: 14, height: 14)
+        }
     }
 }
 

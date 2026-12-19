@@ -32,6 +32,8 @@
 	<string>Notcheee shows today’s events from Apple Calendar in the notch.</string>
 	<key>NSCalendarsUsageDescription</key>
 	<string>Notcheee shows today’s events from Apple Calendar in the notch.</string>
+	<key>SpotifyClientID</key>
+	<string>$(SPOTIFY_CLIENT_ID)</string>
 	<key>LSUIElement</key>
 	<true/>
 </dict>

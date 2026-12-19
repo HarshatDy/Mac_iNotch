@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import CoreAudio
 import AudioToolbox
 import IOKit.ps
@@ -31,6 +32,10 @@ final class SystemMonitor {
         var position: Double
         var duration: Double
         var fetchedAt: Date
+        /// Spotify gives a link to the cover; Music's is read separately as image data.
+        var artworkURL: String?
+
+        var trackKey: String { "\(bundleID)|\(title)|\(artist)" }
     }
 
     // CPU / memory
@@ -55,6 +60,13 @@ final class SystemMonitor {
     private(set) var micName = ""
     // Music / Spotify
     private(set) var nowPlaying: NowPlaying?
+    /// Cover of the current song (nil while loading or when there isn't one).
+    private(set) var artwork: NSImage? {
+        didSet { artworkTint = artwork.flatMap(Self.tint) }
+    }
+    /// A vivid version of the cover's average colour, for the live notch glow.
+    private(set) var artworkTint: Color?
+    @ObservationIgnored private var artworkKey: String?
 
     @ObservationIgnored private var users: [Feed: Int] = [:]
     @ObservationIgnored private var timer: Timer?
@@ -267,9 +279,9 @@ final class SystemMonitor {
 
     // MARK: Now playing (Music / Spotify via AppleScript)
 
-    private static let players: [(bundleID: String, app: String, durationDivisor: Int)] = [
-        ("com.apple.Music", "Music", 1),
-        ("com.spotify.client", "Spotify", 1000),
+    private static let players: [(bundleID: String, app: String, durationDivisor: Int, artwork: String)] = [
+        ("com.apple.Music", "Music", 1, "\"\""),
+        ("com.spotify.client", "Spotify", 1000, "(artwork url of t)"),
     ]
 
     private func refreshNowPlaying() {
@@ -278,6 +290,7 @@ final class SystemMonitor {
         let candidates = Self.players.filter { running.contains($0.bundleID) }
         guard !candidates.isEmpty else {
             nowPlaying = nil
+            updateArtwork(for: nil)
             return
         }
         scriptQueue.async { [weak self] in
@@ -287,20 +300,77 @@ final class SystemMonitor {
                 tell application id "\(p.bundleID)"
                     if player state is stopped then return ""
                     set t to current track
-                    return (name of t) & "||" & (artist of t) & "||" & (player position as text) & "||" & (((duration of t) / \(p.durationDivisor)) as text) & "||" & (player state as text)
+                    return (name of t) & "||" & (artist of t) & "||" & (player position as text) & "||" & (((duration of t) / \(p.durationDivisor)) as text) & "||" & (player state as text) & "||" & \(p.artwork)
                 end tell
                 """
                 guard let raw = Self.runScript(source), !raw.isEmpty else { continue }
                 let parts = raw.components(separatedBy: "||")
                 guard parts.count >= 5 else { continue }
                 let number = { (s: String) in Double(s.replacingOccurrences(of: ",", with: ".")) ?? 0 }
+                let art = parts.count > 5 ? parts[5].trimmingCharacters(in: .whitespaces) : ""
                 let info = NowPlaying(app: p.app, bundleID: p.bundleID, title: parts[0], artist: parts[1],
                                       playing: parts[4].contains("playing"),
-                                      position: number(parts[2]), duration: number(parts[3]), fetchedAt: Date())
+                                      position: number(parts[2]), duration: number(parts[3]), fetchedAt: Date(),
+                                      artworkURL: art.isEmpty ? nil : art)
                 if best == nil || (info.playing && best?.playing == false) { best = info }
             }
-            Task { @MainActor in self?.nowPlaying = best }
+            Task { @MainActor in
+                guard let self else { return }
+                self.nowPlaying = best
+                self.updateArtwork(for: best)
+            }
         }
+    }
+
+    /// Re-reads the player shortly after a song was changed from the Up Next / Playlists panel.
+    func refreshNowPlayingSoon() {
+        refreshNowPlaying()
+    }
+
+    /// Loads the cover once per song.
+    private func updateArtwork(for np: NowPlaying?) {
+        guard let np else {
+            artwork = nil
+            artworkKey = nil
+            return
+        }
+        guard np.trackKey != artworkKey else { return }
+        artworkKey = np.trackKey
+        artwork = nil
+        let key = np.trackKey
+        if let link = np.artworkURL, let url = URL(string: link) {
+            Task {
+                guard let (data, _) = try? await URLSession.shared.data(from: url), let image = NSImage(data: data) else { return }
+                if self.artworkKey == key { self.artwork = image }
+            }
+        } else if np.bundleID == "com.apple.Music" {
+            scriptQueue.async { [weak self] in
+                var error: NSDictionary?
+                let result = NSAppleScript(source: "tell application id \"com.apple.Music\" to get raw data of artwork 1 of current track")?
+                    .executeAndReturnError(&error)
+                let image = error == nil ? result.flatMap { NSImage(data: $0.data) } : nil
+                Task { @MainActor in
+                    if self?.artworkKey == key { self?.artwork = image }
+                }
+            }
+        }
+    }
+
+    /// Average colour of the image, pushed to a saturated, bright tone so it reads as a glow on black.
+    private static func tint(_ image: NSImage) -> Color? {
+        guard let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+        var px = [UInt8](repeating: 0, count: 4)
+        guard let ctx = CGContext(data: &px, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                  space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        ctx.interpolationQuality = .medium
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        let avg = NSColor(red: CGFloat(px[0]) / 255, green: CGFloat(px[1]) / 255, blue: CGFloat(px[2]) / 255, alpha: 1)
+        var h: CGFloat = 0, sat: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        avg.usingColorSpace(.deviceRGB)?.getHue(&h, saturation: &sat, brightness: &b, alpha: &a)
+        // Near-grey covers get a neutral, cool white glow instead of a muddy one.
+        if sat < 0.12 { return Color(hue: 0.6, saturation: 0.08, brightness: 0.95) }
+        return Color(hue: Double(h), saturation: Double(max(0.55, min(0.9, sat * 1.4))), brightness: Double(max(0.82, b)))
     }
 
     func mediaCommand(_ command: String) {

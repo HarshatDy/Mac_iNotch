@@ -48,6 +48,8 @@ final class NotchWindowController: NSWindowController {
         panel.contentView = host
 
         state.resignInputFocus = { [weak panel] in _ = panel?.makeFirstResponder(nil) }
+        // Quick Capture: take keyboard focus without activating the app, so the app you were in stays put.
+        state.focusPanel = { [weak panel] in panel?.makeKeyAndOrderFront(nil) }
         state.captureHandler = { [weak self] mode in
             guard let self else { return }
             self.snipper.begin(mode, on: self.screen)
@@ -130,7 +132,10 @@ final class NotchWindowController: NSWindowController {
 
         let nc = NotificationCenter.default
         observers.append(nc.addObserver(forName: NSWindow.didResignKeyNotification, object: window, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.state.clearInputFocus() }
+            MainActor.assumeIsolated {
+                self?.state.closeQuickCapture()   // clicking another app closes it
+                self?.state.clearInputFocus()
+            }
         })
         observers.append(nc.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.layoutForScreen() }
@@ -144,7 +149,16 @@ final class NotchWindowController: NSWindowController {
                            width: state.width, height: state.height + 1)
         let inside = shell.contains(p) && !state.capturing
 
-        window?.ignoresMouseEvents = !inside
+        // The pending-review indicator sits outside the shell: clickable and hoverable, but it doesn't open the panel.
+        var onBadge = false
+        if state.showsReviewBadge {
+            let w: CGFloat = state.reviewBadgeHover ? NotchState.reviewBadgeSlot : 24
+            let badge = CGRect(x: shell.minX - 6 - w, y: f.maxY - state.hwHeight, width: w, height: state.hwHeight + 1)
+            onBadge = badge.contains(p)
+        }
+        if onBadge != state.reviewBadgeHover { state.reviewBadgeHover = onBadge }
+
+        window?.ignoresMouseEvents = !(inside || onBadge)
         guard inside != pointerInside else { return }
         pointerInside = inside
         if inside { state.pointerEntered() } else { state.pointerExited() }
@@ -156,6 +170,7 @@ final class NotchWindowController: NSWindowController {
             _ = state.width
             _ = state.height
             _ = state.capturing
+            _ = state.showsReviewBadge
         } onChange: { [weak self] in
             Task { @MainActor in
                 self?.updatePointer()

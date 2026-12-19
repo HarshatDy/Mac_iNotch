@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Pomodoro: 4 × 25-minute focus cycles with 5-minute breaks and a 15-minute long break.
+/// Pomodoro: 4 focus cycles with short breaks and a long break after the fourth (lengths set in the
+/// title's menu or in Settings), plus today's focus total.
 /// Large: ring beside the controls. Wide (one row): a smaller ring, no alert picker unless there's
 /// room. Tall (one column): everything stacked.
 struct FocusCard: View {
@@ -9,8 +10,13 @@ struct FocusCard: View {
 
     var body: some View {
         Card {
-            CardTitle(icon: .timer, color: NT.orange) { Text("Pomodoro") }
-                .help("25 min focus + 5 min break per cycle; a 15 min long break after cycle 4")
+            let s = state.pomoSettings
+            CardTitle(icon: .timer, color: NT.orange) {
+                Text("Pomodoro")
+            } right: {
+                PomoMenu()
+            }
+            .help("\(s.focus) min focus + \(s.short) min break per cycle; a \(s.long) min long break after cycle 4")
 
             if span.cols == 1 {
                 VStack(spacing: 10) {
@@ -75,12 +81,25 @@ struct FocusCard: View {
                         .frame(width: 9, height: 9)
                 }
             }
-            Text("Cycle \(pomo.cycle) of 4 · \(pomo.phase.length / 60) min \(pomo.isFocus ? "focus" : "break")")
+            Text("Cycle \(pomo.cycle) of 4 · \(pomo.total / 60) min \(pomo.isFocus ? "focus" : "break")")
                 .font(NT.font(11))
                 .foregroundStyle(NT.secondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
+            Text(todayText)
+                .font(NT.font(11))
+                .foregroundStyle(NT.tertiary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
         }
+    }
+
+    /// "Today: 1h 20m focused · 3 sessions"
+    private var todayText: String {
+        let m = state.focusMinutesToday
+        let time = m >= 60 ? "\(m / 60)h \(m % 60)m" : "\(m)m"
+        let n = state.focusSessionsToday
+        return "Today: \(time) focused · \(n) session\(n == 1 ? "" : "s")"
     }
 
     private var buttons: some View {
@@ -108,5 +127,61 @@ struct FocusCard: View {
                 SegOption(value: AlertType.haptic, label: "Watch", icon: .watch, help: "Haptic on Apple Watch"),
             ], value: $state.alertType)
         }
+    }
+}
+
+/// Quick lengths and the Do Not Disturb switch; custom lengths are in Settings.
+private struct PomoMenu: View {
+    @Environment(NotchState.self) private var state
+
+    private let presets: [(String, Int, Int, Int)] = [
+        ("25 / 5 min (classic)", 25, 5, 15),
+        ("50 / 10 min", 50, 10, 20),
+        ("15 / 3 min", 15, 3, 10),
+        ("90 / 15 min (deep work)", 90, 15, 30),
+    ]
+
+    var body: some View {
+        let s = state.pomoSettings
+        Menu {
+            Section("Focus / break") {
+                ForEach(presets, id: \.0) { title, focus, short, long in
+                    Button {
+                        state.pomoSettings.focus = focus
+                        state.pomoSettings.short = short
+                        state.pomoSettings.long = long
+                    } label: {
+                        if s.focus == focus && s.short == short && s.long == long {
+                            Label(title, systemImage: "checkmark")
+                        } else {
+                            Text(title)
+                        }
+                    }
+                }
+            }
+            Divider()
+            Button {
+                state.pomoSettings.dnd.toggle()
+            } label: {
+                if s.dnd { Label("Do Not Disturb while focusing", systemImage: "checkmark") }
+                else { Text("Do Not Disturb while focusing") }
+            }
+            Button("Custom lengths…") { state.showSettings = true }
+        } label: {
+            HStack(spacing: 3) {
+                if s.dnd { Image(systemName: "moon.fill").font(.system(size: 9)) }
+                Text("\(s.focus)/\(s.short)")
+                Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold))
+            }
+            .font(NT.font(11, .medium))
+            .foregroundStyle(NT.tertiary)
+            .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .disabled(state.pomo.running)
+        .help(state.pomo.running ? "Pause to change lengths" : "Lengths and Do Not Disturb")
     }
 }

@@ -5,13 +5,33 @@ import AppKit
 
 enum PomoPhase: String {
     case focus, short, long
+}
 
-    var length: Int {
-        switch self {
-        case .focus: return 25 * 60
-        case .short: return 5 * 60
-        case .long:  return 15 * 60
+/// User-set Pomodoro lengths (minutes) and whether focus sessions turn on Do Not Disturb.
+struct PomoSettings: Codable, Equatable {
+    var focus = 25
+    var short = 5
+    var long = 15
+    var dnd = false
+
+    func length(_ phase: PomoPhase) -> Int {
+        switch phase {
+        case .focus: return focus * 60
+        case .short: return short * 60
+        case .long:  return long * 60
         }
+    }
+}
+
+/// Focus time logged today (seconds) and focus sessions completed today.
+struct FocusDay: Codable, Equatable {
+    var day: String
+    var seconds: Double = 0
+    var sessions = 0
+
+    static func key(_ d: Date) -> String {
+        let c = Calendar.current.dateComponents([.year, .month, .day], from: d)
+        return "\(c.year ?? 0)-\(c.month ?? 0)-\(c.day ?? 0)"
     }
 }
 
@@ -21,8 +41,8 @@ struct Pomodoro {
     var done = 0             // focus sessions finished in the current set of four
     var running = false
     var endsAt = Date.distantPast
-    var remaining = PomoPhase.focus.length
-    var total = PomoPhase.focus.length
+    var remaining = 25 * 60
+    var total = 25 * 60
 
     var isFocus: Bool  { phase == .focus }
     var active: Bool   { running || remaining != total }
@@ -45,11 +65,16 @@ struct Reminder: Codable, Identifiable {
     var alarm = true
     /// Identifier of the matching item in Apple Reminders (nil until synced).
     var ekID: String?
+    /// Recurring reminders move to their next occurrence instead of going away.
+    var repeatRule: RepeatRule?
+    /// The scheduled time of a snoozed occurrence, so the next one keeps the original time of day.
+    var anchor: Date?
 
-    init(title: String, due: Date?, alarm: Bool = true) {
+    init(title: String, due: Date?, alarm: Bool = true, repeatRule: RepeatRule? = nil) {
         self.title = title
         self.due = due
         self.alarm = alarm
+        self.repeatRule = repeatRule
     }
 
     // Reminders saved before `alarm` existed decode with it on.
@@ -60,6 +85,8 @@ struct Reminder: Codable, Identifiable {
         due = try c.decodeIfPresent(Date.self, forKey: .due)
         alarm = try c.decodeIfPresent(Bool.self, forKey: .alarm) ?? true
         ekID = try c.decodeIfPresent(String.self, forKey: .ekID)
+        repeatRule = try c.decodeIfPresent(RepeatRule.self, forKey: .repeatRule)
+        anchor = try c.decodeIfPresent(Date.self, forKey: .anchor)
     }
 }
 
@@ -67,16 +94,23 @@ struct InboxItem: Codable, Identifiable {
     var id = UUID()
     var text: String
     var t: Date
+    /// A date set in the review ("Tomorrow") or in the Reminders app; day only, no alarm.
+    var due: Date?
     /// Identifier of the matching item in the Brain Dump's Reminders list (nil until synced).
     var ekID: String?
 }
 
+/// A captured snip: the PNG saved in ~/Pictures/Notcheee Snips.
 struct Snip: Codable, Identifiable {
     var id = UUID()
-    var rect: CGRect      // top-left origin, in screen points
-    var screen: CGSize    // screen size at capture time
+    var file: String      // path of the PNG
+    var size: CGSize      // pixels
     var t: Date
+
+    var url: URL { URL(fileURLWithPath: file) }
 }
+
+enum SnipError: Equatable { case permission, noWindow, failed }
 
 /// A task the user can pick to work on, with the time they plan to spend on it.
 struct WorkTask: Codable, Identifiable, Equatable {
@@ -98,7 +132,7 @@ struct ActiveTask: Codable {
 enum RestingVariant: String, Codable { case short, progress }
 enum AlertType: String, Codable { case sound, haptic }
 enum SnipMode: String { case area, window, screen }
-enum NotchDisplay { case compact, open, settings, alarm }
+enum NotchDisplay { case compact, activity, capture, review, open, settings, music, alarm }
 
 // MARK: - Persistence
 
@@ -111,6 +145,11 @@ private enum Store {
     static let alert     = "nw2_alert"
     static let variant   = "nw2_variant"
     static let widgets   = "nw2_widgets"
+    static let snips2    = "nw2_snips_v2"
+    static let pomo      = "nw2_pomo_settings"
+    static let focusDay  = "nw2_focus_day"
+    static let prefs     = "nw2_prefs"
+    static let dayLog    = "nw2_day_log"
 
     static func load<T: Decodable>(_ key: String, default fallback: @autoclosure () -> T) -> T {
         guard let data = UserDefaults.standard.data(forKey: key),
@@ -149,24 +188,94 @@ final class NotchState {
         }
     }
     var inbox: [InboxItem]       { didSet { Store.save(Store.inbox, inbox) } }
-    var snips: [Snip]            { didSet { Store.save(Store.snips, snips) } }
+    var snips: [Snip]            { didSet { Store.save(Store.snips2, snips) } }
     var tasks: [WorkTask]        { didSet { Store.save(Store.tasks, tasks) } }
     var activeTask: ActiveTask?  { didSet { Store.save(Store.active, activeTask); syncWorkTimer() } }
     var alertType: AlertType     { didSet { Store.save(Store.alert, alertType) } }
     var variant: RestingVariant  { didSet { Store.save(Store.variant, variant) } }
     /// Widgets in the expanded panel, in layout order (see WidgetLayout).
     var widgets: [PlacedWidget]  { didSet { Store.save(Store.widgets, widgets) } }
+    var pomoSettings: PomoSettings {
+        didSet {
+            Store.save(Store.pomo, pomoSettings)
+            // A timer that hasn't started yet picks up the new length right away.
+            if pomo.idle { pomo = freshPomo(pomo.phase, cycle: pomo.cycle, done: pomo.done, running: false) }
+            syncFocusMode()
+        }
+    }
+    /// Live notch, Quick Capture shortcut and end-of-day review settings.
+    var prefs: NotchPrefs {
+        didSet {
+            Store.save(Store.prefs, prefs)
+            if prefs.hotKey != oldValue.hotKey { hotKeyFailed = !GlobalHotKey.shared.register(prefs.hotKey) }
+            syncPulse()
+        }
+    }
+    /// What got finished today (reminders, Brain Dump thoughts, Working On tasks).
+    private(set) var dayLog: DayLog { didSet { Store.save(Store.dayLog, dayLog) } }
+    /// The chosen shortcut couldn't be registered (another app has it).
+    var hotKeyFailed = false
+    /// Today's focus minutes and sessions, for the Pomodoro card.
+    private(set) var focusMinutesToday = 0
+    private(set) var focusSessionsToday = 0
 
     // Transient
     var pomo = Pomodoro() { didSet { syncPomodoroTimer() } }
-    var alarm: Alarm?
+    var alarm: Alarm? { didSet { syncPulse() } }
     /// Alarms that fired while another one was showing.
     private var alarmQueue: [Alarm] = []
     /// Reminder alarms ring for due times in (lastReminderCheck, now]; starts at launch so missed ones stay quiet.
     @ObservationIgnored private var lastReminderCheck = Date()
     var snipMode: SnipMode = .area
     var capturing = false
+    var snipError: SnipError?
     var showSettings = false
+    /// Spotify up-next and playlists, shown in place of the widgets.
+    var showMusic = false
+    /// Short drop-down shown by the collapsed notch (song change, charger, headphones).
+    private(set) var activity: LiveActivity? { didSet { syncPulse() } }
+
+    /// The banner to show: a passing one (song change, charger, headphones), or the song pinned at the
+    /// top while music plays when the banner is set to "Always".
+    var currentActivity: LiveActivity? {
+        if let activity { return activity }
+        guard prefs.bannerMode == .always, prefs.liveMusic, let m = music, m.playing else { return nil }
+        return .music(title: m.title, artist: m.artist, bundleID: m.bundleID)
+    }
+
+    /// Listen to the music only while a thumping song banner is on screen.
+    private func syncPulse() {
+        var musicBanner = false
+        if display == .activity, case .music = currentActivity { musicBanner = true }
+        if musicBanner && prefs.bannerThump && prefs.liveBeat { AudioPulse.shared.start() } else { AudioPulse.shared.stop() }
+    }
+    /// The song playing now (from Music / Spotify announcements), for the short bar.
+    var music: MiniTrack? {
+        didSet {
+            if music?.title != oldValue?.title { SystemMonitor.shared.refreshNowPlayingSoon() }
+            syncPulse()
+        }
+    }
+    /// The short bar shows the cover and song while music plays.
+    var barShowsMusic: Bool { prefs.barMusic && music?.playing == true && variant == .short }
+    /// Quick Capture field (global shortcut).
+    var quickCapture = false { didSet { syncPulse() } }
+    /// End-of-day review panel.
+    var showReview = false {
+        didSet {
+            syncPulse()
+            // Esc closes the review from anywhere while it's showing.
+            if showReview != oldValue { GlobalHotKey.shared.setEscape(showReview ? { [weak self] in self?.closeReview(done: false) } : nil) }
+        }
+    }
+    /// Pointer is over the pending-review indicator (shows its label).
+    var reviewBadgeHover = false
+    /// The indicator beside the notch: only while collapsed.
+    var showsReviewBadge: Bool { reviewPending && display == .compact }
+    /// The review was shown today but closed with Esc rather than "Done for today".
+    var reviewPending: Bool { dayLog.reviewed && dayLog.reviewDone != true && !showReview }
+    /// Last problem running the Do Not Disturb shortcuts (shown in Settings).
+    var focusModeProblem: String?
     /// Edit mode: widgets can be removed, resized and rearranged, and the basket is shown.
     var editingWidgets = false
     private(set) var hover = false { didSet { syncSettings() } }
@@ -179,6 +288,12 @@ final class NotchState {
     @ObservationIgnored private var enterTask: Task<Void, Never>?
     @ObservationIgnored private var leaveTask: Task<Void, Never>?
     @ObservationIgnored private var ticker: Timer?
+    @ObservationIgnored private var lastTick = Date()
+    @ObservationIgnored private var focusDay: FocusDay
+    @ObservationIgnored private var focusModeOn = false
+    @ObservationIgnored private var activityTask: Task<Void, Never>?
+    // Hooks installed by the window layer for Quick Capture
+    @ObservationIgnored var focusPanel: (() -> Void)?
 
     private init() {
         let now = Date()
@@ -187,10 +302,9 @@ final class NotchState {
             InboxItem(text: "Try Figma variables for spacing tokens", t: now.addingTimeInterval(-42 * 60)),
             InboxItem(text: "Ask Priya about trip dates", t: now.addingTimeInterval(-3 * 3600)),
         ])
-        snips = Store.load(Store.snips, default: [
-            Snip(rect: CGRect(x: 180, y: 140, width: 520, height: 320), screen: CGSize(width: 1440, height: 900), t: now.addingTimeInterval(-6 * 60)),
-            Snip(rect: CGRect(x: 0, y: 0, width: 1440, height: 900), screen: CGSize(width: 1440, height: 900), t: now.addingTimeInterval(-55 * 60)),
-        ])
+        // Snips whose file was moved or deleted in Finder drop out of the list.
+        snips = Store.load(Store.snips2, default: [Snip]()).filter { FileManager.default.fileExists(atPath: $0.file) }
+        UserDefaults.standard.removeObject(forKey: Store.snips)   // old placeholder snips, no pixels
         tasks = Store.load(Store.tasks, default: [
             WorkTask(title: "Write project brief", min: 45),
             WorkTask(title: "Review PRs", min: 20),
@@ -200,6 +314,16 @@ final class NotchState {
         alertType = Store.load(Store.alert, default: .sound)
         variant = Store.load(Store.variant, default: .short)
         widgets = Store.load(Store.widgets, default: WidgetLayout.defaults)
+        let pomoSettings = Store.load(Store.pomo, default: PomoSettings())
+        self.pomoSettings = pomoSettings
+        let today = Store.load(Store.focusDay, default: FocusDay(day: FocusDay.key(now)))
+        focusDay = today.day == FocusDay.key(now) ? today : FocusDay(day: FocusDay.key(now))
+        focusMinutesToday = Int(focusDay.seconds / 60)
+        focusSessionsToday = focusDay.sessions
+        pomo = Pomodoro(remaining: pomoSettings.focus * 60, total: pomoSettings.focus * 60)
+        prefs = Store.load(Store.prefs, default: NotchPrefs())
+        let log = Store.load(Store.dayLog, default: DayLog(day: FocusDay.key(now)))
+        dayLog = log.day == FocusDay.key(now) ? log : DayLog(day: FocusDay.key(now))
         ReminderNotifier.sync(reminders)
         startTicker()
     }
@@ -222,7 +346,10 @@ final class NotchState {
 
     var display: NotchDisplay {
         if alarm != nil { return .alarm }
-        if isOpen { return showSettings ? .settings : .open }
+        if quickCapture { return .capture }
+        if showReview { return .review }
+        if isOpen { return showSettings ? .settings : showMusic ? .music : .open }
+        if currentActivity != nil && !capturing { return .activity }
         return .compact
     }
 
@@ -231,23 +358,33 @@ final class NotchState {
 
     var width: CGFloat {
         switch display {
-        case .open, .settings: return min(800, screenSize.width - 32)
+        case .open, .settings, .music, .review: return min(800, screenSize.width - 32)
+        case .activity:        return hwWidth + 2 * Self.activityWing
+        case .capture:         return max(hwWidth + 200, 560)
         case .alarm:           return 640
-        case .compact:         return variant == .short ? hwWidth + 150 : hwWidth
+        case .compact:         return variant == .short ? hwWidth + 150 + (barShowsMusic ? 70 : 0) : hwWidth
         }
     }
 
     var height: CGFloat {
         switch display {
         case .open:     return 506 + extraTop + (editingWidgets ? Self.basketHeight : 0)
-        case .settings: return 400 + extraTop
+        case .settings: return 470 + extraTop
+        case .music:    return 506 + extraTop
+        case .review:   return 470 + extraTop
+        case .activity: return hwHeight + Self.activityStrip
+        case .capture:  return hwHeight + 66
         case .alarm:    return 150 + extraTop
         case .compact:  return hwHeight
         }
     }
 
     var radius: CGFloat {
-        display == .compact ? (variant == .progress ? 12 : 16) : 32
+        switch display {
+        case .compact:  return variant == .progress ? 12 : 16
+        case .activity: return 22
+        default:        return 32
+        }
     }
 
     var nextReminder: Reminder? {
@@ -296,6 +433,10 @@ final class NotchState {
     private func tick() {
         let d = Date()
         if Int(d.timeIntervalSince1970) != Int(now.timeIntervalSince1970) { now = d }
+        let dt = max(0, min(1, d.timeIntervalSince(lastTick)))
+        lastTick = d
+        logFocus(dt, at: d)
+        checkReview(d)
 
         // Pomodoro engine
         if pomo.running {
@@ -318,6 +459,150 @@ final class NotchState {
         for r in due {
             present(.reminder(id: r.id, title: r.title))
         }
+
+        // Recurring reminders that came due without ringing (alarm off, or missed while quit) move on.
+        for i in reminders.indices where reminders[i].repeatRule != nil {
+            guard let due = reminders[i].due, due <= d, !isRinging(reminders[i].id) else { continue }
+            advanceRecurring(i)
+        }
+    }
+
+    private func isRinging(_ id: UUID) -> Bool {
+        if case .reminder(id, _) = alarm { return true }
+        return alarmQueue.contains { if case .reminder(id, _) = $0 { true } else { false } }
+    }
+
+    /// Moves a recurring reminder to its next occurrence after now (from its scheduled, not snoozed, time).
+    private func advanceRecurring(_ i: Int) {
+        guard let rule = reminders[i].repeatRule, let due = reminders[i].due else { return }
+        reminders[i].due = rule.next(after: reminders[i].anchor ?? due, now: Date())
+        reminders[i].anchor = nil
+        reminders[i].ekID = ReminderSync.shared.saveReminder(reminders[i])
+    }
+
+    // MARK: - Live notch
+
+    /// Drops the collapsed notch down for a moment. Ignored while the panel is open or something
+    /// more important (alarm, capture, review) is showing.
+    func showActivity(_ a: LiveActivity) {
+        guard alarm == nil, !quickCapture, !showReview, !isOpen, !capturing else { return }
+        // A pinned song banner already shows the new song.
+        if case .music = a, prefs.bannerMode == .always { return }
+        activity = a
+        activityTask?.cancel()
+        activityTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(a.duration))
+            guard !Task.isCancelled else { return }
+            self?.activity = nil
+        }
+    }
+
+    /// Live notch: width of each side "wing" beside the notch, and the strip below it for the title.
+    static let activityWing: CGFloat = 62
+    /// Room for the pending-review indicator and its hover label.
+    static let reviewBadgeSlot: CGFloat = 210
+    static let activityStrip: CGFloat = 34
+
+    // MARK: - Quick Capture
+
+    func openQuickCapture() {
+        guard alarm == nil, !capturing else { return }
+        if quickCapture { closeQuickCapture(); return }   // the shortcut again closes it
+        activity = nil
+        quickCapture = true
+        focusPanel?()
+    }
+
+    func closeQuickCapture() {
+        guard quickCapture else { return }
+        quickCapture = false
+        clearInputFocus()
+    }
+
+    // MARK: - End-of-day review
+
+    private func checkReview(_ d: Date) {
+        rollDayLog(d)
+        guard prefs.reviewEnabled, !dayLog.reviewed, !showReview, alarm == nil, !quickCapture,
+              d >= prefs.reviewTime(on: d), !isOpen else { return }
+        openReview()
+    }
+
+    func openReview() {
+        activity = nil
+        showReview = true
+        dayLog.reviewed = true
+    }
+
+    /// `done`: "Done for today". Otherwise (Esc) the review stays pending, with the indicator by the notch.
+    func closeReview(done: Bool) {
+        if done { dayLog.reviewDone = true }
+        showReview = false
+        collapse()
+    }
+
+    private func rollDayLog(_ d: Date) {
+        let key = FocusDay.key(d)
+        if dayLog.day != key { dayLog = DayLog(day: key) }
+    }
+
+    private func logDone(_ title: String, _ kind: DoneEntry.Kind, planned: Int? = nil, actual: Int? = nil) {
+        rollDayLog(Date())
+        dayLog.done.append(DoneEntry(title: title, kind: kind, t: Date(), planned: planned, actual: actual))
+    }
+
+    /// Reminders whose time passed without being done (non-repeating), for the review.
+    var missedReminders: [Reminder] {
+        reminders.filter { r in r.repeatRule == nil && r.due.map { $0 <= now } == true }
+            .sorted { ($0.due ?? .distantPast) < ($1.due ?? .distantPast) }
+    }
+
+    /// Moves a missed reminder to the same time tomorrow.
+    func moveReminderToTomorrow(_ id: UUID) {
+        guard let i = reminders.firstIndex(where: { $0.id == id }) else { return }
+        let cal = Calendar.current
+        let base = reminders[i].due ?? Date()
+        let tomorrow = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: Date())) ?? Date()
+        let comps = cal.dateComponents([.hour, .minute], from: base)
+        reminders[i].due = cal.date(bySettingHour: comps.hour ?? 9, minute: comps.minute ?? 0, second: 0, of: tomorrow)
+        reminders[i].ekID = ReminderSync.shared.saveReminder(reminders[i])
+    }
+
+    /// Marks a missed reminder done (completed in Apple Reminders too).
+    func completeReminder(_ id: UUID) {
+        guard let r = reminders.first(where: { $0.id == id }) else { return }
+        ReminderSync.shared.complete(r.ekID)
+        reminders.removeAll { $0.id == id }
+        logDone(r.title, .reminder)
+    }
+
+    /// Brain Dump item → dated tomorrow, staying in its own Reminders list (no time, no alarm).
+    func moveThoughtToTomorrow(_ item: InboxItem) {
+        let cal = Calendar.current
+        guard let i = inbox.firstIndex(where: { $0.id == item.id }),
+              let tomorrow = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: Date())) else { return }
+        inbox[i].due = tomorrow
+        ReminderSync.shared.setDueDay(inbox[i].ekID, tomorrow)
+    }
+
+    // MARK: - Focus log
+
+    private func logFocus(_ dt: TimeInterval, at d: Date) {
+        let key = FocusDay.key(d)
+        if focusDay.day != key {
+            focusDay = FocusDay(day: key)
+            publishFocus(save: true)
+        }
+        guard pomo.running && pomo.isFocus else { return }
+        let before = Int(focusDay.seconds / 60)
+        focusDay.seconds += dt
+        if Int(focusDay.seconds / 60) != before { publishFocus(save: true) }
+    }
+
+    private func publishFocus(save: Bool) {
+        focusMinutesToday = Int(focusDay.seconds / 60)
+        focusSessionsToday = focusDay.sessions
+        if save { Store.save(Store.focusDay, focusDay) }
     }
 
     private func present(_ next: Alarm) {
@@ -344,7 +629,11 @@ final class NotchState {
         let finished = pomo
         pomo.running = false
         pomo.remaining = 0
-        if finished.isFocus { pomo.done = finished.cycle }
+        if finished.isFocus {
+            pomo.done = finished.cycle
+            focusDay.sessions += 1
+            publishFocus(save: true)
+        }
         present(finished.isFocus
             ? .focusDone(cycle: finished.cycle)
             : .breakDone(nextCycle: finished.cycle % 4 + 1))
@@ -368,9 +657,13 @@ final class NotchState {
     }
 
     private func begin(_ phase: PomoPhase, cycle: Int, done: Int) {
-        let total = phase.length
-        pomo = Pomodoro(phase: phase, cycle: cycle, done: done, running: true,
-                        endsAt: Date().addingTimeInterval(TimeInterval(total)),
+        pomo = freshPomo(phase, cycle: cycle, done: done, running: true)
+    }
+
+    private func freshPomo(_ phase: PomoPhase, cycle: Int, done: Int, running: Bool) -> Pomodoro {
+        let total = pomoSettings.length(phase)
+        return Pomodoro(phase: phase, cycle: cycle, done: done, running: running,
+                        endsAt: running ? Date().addingTimeInterval(TimeInterval(total)) : .distantPast,
                         remaining: total, total: total)
     }
 
@@ -382,8 +675,13 @@ final class NotchState {
         case .breakDone:
             begin(.focus, cycle: pomo.cycle % 4 + 1, done: pomo.cycle == 4 ? 0 : pomo.done)
         case .reminder(let id, _):
-            ReminderSync.shared.complete(reminders.first { $0.id == id }?.ekID)
-            reminders.removeAll { $0.id == id }
+            if let r = reminders.first(where: { $0.id == id }) { logDone(r.title, .reminder) }
+            if let i = reminders.firstIndex(where: { $0.id == id }), reminders[i].repeatRule != nil {
+                advanceRecurring(i)
+            } else {
+                ReminderSync.shared.complete(reminders.first { $0.id == id }?.ekID)
+                reminders.removeAll { $0.id == id }
+            }
         }
         dismissAlarm()
     }
@@ -395,24 +693,32 @@ final class NotchState {
             snoozeReminder(id)
         case .focusDone, .breakDone:
             let c = pomo.cycle
-            pomo = Pomodoro(phase: .focus, cycle: c % 4 + 1, done: c == 4 ? 0 : pomo.done)
+            pomo = freshPomo(.focus, cycle: c % 4 + 1, done: c == 4 ? 0 : pomo.done, running: false)
         }
         dismissAlarm()
     }
 
     static let snoozeMinutes = 10
 
-    private func snoozeReminder(_ id: UUID) {
+    /// Snoozes the reminder that's ringing until `date` (Snooze menu on the alarm).
+    func snoozeAlarm(until date: Date) {
+        guard case .reminder(let id, _) = alarm else { return }
+        snoozeReminder(id, until: date)
+        dismissAlarm()
+    }
+
+    private func snoozeReminder(_ id: UUID, until date: Date? = nil) {
         guard let i = reminders.firstIndex(where: { $0.id == id }) else { return }
-        reminders[i].due = Date().addingTimeInterval(Double(Self.snoozeMinutes * 60))
+        if reminders[i].repeatRule != nil, reminders[i].anchor == nil { reminders[i].anchor = reminders[i].due }
+        reminders[i].due = date ?? Date().addingTimeInterval(Double(Self.snoozeMinutes * 60))
         reminders[i].alarm = true
         reminders[i].ekID = ReminderSync.shared.saveReminder(reminders[i])
     }
 
     // MARK: - Reminders / Inbox
 
-    func addReminder(title: String, due: Date?) {
-        var r = Reminder(title: title, due: due)
+    func addReminder(title: String, due: Date?, repeatRule: RepeatRule? = nil) {
+        var r = Reminder(title: title, due: due, repeatRule: repeatRule)
         r.ekID = ReminderSync.shared.saveReminder(r)
         reminders.append(r)
     }
@@ -423,9 +729,11 @@ final class NotchState {
         inbox.insert(item, at: 0)
     }
 
-    func completeInbox(_ id: UUID) {
-        ReminderSync.shared.complete(inbox.first { $0.id == id }?.ekID)
+    func completeInbox(_ id: UUID, log: Bool = true) {
+        guard let item = inbox.first(where: { $0.id == id }) else { return }
+        ReminderSync.shared.complete(item.ekID)
         inbox.removeAll { $0.id == id }
+        if log { logDone(item.text, .thought) }
     }
 
     /// Turns an inbox thought into a reminder; falls back to tomorrow 9 AM when no time is mentioned.
@@ -445,7 +753,7 @@ final class NotchState {
             inbox.removeAll { $0.id == item.id }
         } else {
             addReminder(title: title, due: due)
-            completeInbox(item.id)
+            completeInbox(item.id, log: false)
         }
     }
 
@@ -454,9 +762,12 @@ final class NotchState {
     /// Replaces the local lists with what's in Apple Reminders, keeping local IDs stable for the UI.
     func applyRemote(upNext: [SyncedItem], brainDump: [SyncedItem]) {
         let reminderIDs = Dictionary(reminders.compactMap { r in r.ekID.map { ($0, r.id) } }, uniquingKeysWith: { a, _ in a })
+        let anchors = Dictionary(reminders.compactMap { r in r.ekID.flatMap { id in r.anchor.map { (id, $0) } } },
+                                 uniquingKeysWith: { a, _ in a })
         reminders = upNext.map { item in
-            var r = Reminder(title: item.title, due: item.due, alarm: item.hasAlarm)
+            var r = Reminder(title: item.title, due: item.due, alarm: item.hasAlarm, repeatRule: item.repeatRule)
             r.id = reminderIDs[item.ekID] ?? UUID()
+            r.anchor = item.repeatRule != nil ? anchors[item.ekID] : nil
             r.ekID = item.ekID
             return r
         }
@@ -466,7 +777,7 @@ final class NotchState {
         inbox = brainDump
             .map { item in
                 InboxItem(id: inboxIDs[item.ekID] ?? UUID(), text: item.title,
-                          t: times[item.ekID] ?? item.created ?? Date(), ekID: item.ekID)
+                          t: times[item.ekID] ?? item.created ?? Date(), due: item.due, ekID: item.ekID)
             }
             .sorted { $0.t > $1.t }
 
@@ -482,7 +793,22 @@ final class NotchState {
         syncWorkTimer()
     }
 
+    /// Runs the user's "Notcheee Focus On/Off" shortcuts so Do Not Disturb follows focus sessions.
+    private func syncFocusMode() {
+        let want = pomoSettings.dnd && pomo.running && pomo.isFocus
+        guard want != focusModeOn else { return }
+        focusModeOn = want
+        FocusModeShortcuts.run(want) { [weak self] problem in self?.focusModeProblem = problem }
+    }
+
+    /// Called at quit: turn Do Not Disturb back off if a focus session left it on.
+    func shutdown() {
+        Store.save(Store.focusDay, focusDay)
+        if focusModeOn { FocusModeShortcuts.runBlocking(false) }
+    }
+
     private func syncPomodoroTimer() {
+        syncFocusMode()
         ReminderSync.shared.setTimer(.pomodoro, pomo.running
             ? (pomo.isFocus ? "Focus session complete — take a break" : "Break’s over — back to focus", pomo.endsAt)
             : nil)
@@ -504,12 +830,16 @@ final class NotchState {
         captureHandler?(snipMode)
     }
 
-    func finishCapture(_ rect: CGRect, screen: CGSize) {
+    func finishCapture(file: URL, size: CGSize) {
         capturing = false
-        snips = Array(([Snip(rect: rect, screen: screen, t: Date())] + snips).prefix(4))
+        snips = Array(([Snip(file: file.path, size: size, t: Date())] + snips).prefix(8))
     }
 
+    /// Removes the snip from Recent and moves its file to the Trash.
     func deleteSnip(_ id: UUID) {
+        if let snip = snips.first(where: { $0.id == id }) {
+            try? FileManager.default.trashItem(at: snip.url, resultingItemURL: nil)
+        }
         snips.removeAll { $0.id == id }
     }
 
@@ -545,11 +875,23 @@ final class NotchState {
     }
 
     func finishTask() {
+        if let t = activeTask {
+            let actual = max(1, Int((Date().timeIntervalSince(t.since) / 60).rounded()))
+            logDone(t.title, .task, planned: t.min, actual: actual)
+        }
         activeTask = nil
         TaskNotifier.cancel()
     }
 
     // MARK: - Prototype controls (menu bar, DEBUG builds)
+
+    /// Puts today's review back in the "pending" state so the indicator shows beside the notch.
+    func simulateReviewPending() {
+        showReview = false
+        dayLog.reviewed = true
+        dayLog.reviewDone = nil
+        collapse()
+    }
 
     func simulateTimerEnd() {
         pomo.running = true
@@ -574,7 +916,10 @@ final class NotchState {
 
     func toggleEditing() {
         editingWidgets.toggle()
-        if editingWidgets { showSettings = false }
+        if editingWidgets {
+            showSettings = false
+            showMusic = false
+        }
     }
 
     func addWidget(_ kind: WidgetKind) {
@@ -659,6 +1004,11 @@ final class NotchState {
     }
 
     private func syncSettings() {
-        if !hover && !inputFocused { showSettings = false }
+        if !hover && !inputFocused {
+            showSettings = false
+            showMusic = false
+        }
+        if hover || inputFocused { activity = nil }
+        syncPulse()
     }
 }

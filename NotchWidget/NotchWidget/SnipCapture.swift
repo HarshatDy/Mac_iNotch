@@ -1,8 +1,10 @@
 import AppKit
 import SwiftUI
+import ScreenCaptureKit
+import UniformTypeIdentifiers
 
-/// Drives the Screen Snip flow: the area-selection overlay and the capture flash.
-/// Pixels aren't grabbed yet; the snip records the selected rect.
+/// Drives the Screen Snip flow: the area-selection overlay, the capture itself (ScreenCaptureKit),
+/// and the flash. Each snip is saved as a PNG in ~/Pictures/Notcheee Snips and copied to the clipboard.
 @MainActor
 final class SnipCaptureController {
     private let state: NotchState
@@ -15,20 +17,41 @@ final class SnipCaptureController {
     }
 
     func begin(_ mode: SnipMode, on screen: NSScreen) {
+        state.snipError = nil
+        // Asks for Screen Recording the first time; macOS shows its own prompt.
+        guard CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess() else {
+            state.snipError = .permission
+            return
+        }
         Task {
             switch mode {
             case .area:
                 try? await Task.sleep(for: .milliseconds(150))
                 state.capturing = true
                 showOverlay(on: screen)
-            case .window, .screen:
+            case .window:
+                state.capturing = true
                 try? await Task.sleep(for: .milliseconds(250))
-                let s = screen.frame.size
-                let rect = mode == .screen
-                    ? CGRect(origin: .zero, size: s)
-                    : CGRect(x: s.width * 0.18, y: s.height * 0.16, width: s.width * 0.64, height: s.height * 0.66)
-                finish(rect, on: screen)
+                await complete(on: screen) { try await SnipGrabber.frontWindow() }
+            case .screen:
+                state.capturing = true
+                try? await Task.sleep(for: .milliseconds(250))
+                await complete(on: screen) { try await SnipGrabber.display(screen, rect: nil) }
             }
+        }
+    }
+
+    /// Grabs the pixels, saves and copies them, then flashes the screen.
+    private func complete(on screen: NSScreen, _ grab: () async throws -> CGImage) async {
+        do {
+            let image = try await grab()
+            let url = try SnipStore.save(image)
+            SnipStore.copy(url)
+            state.finishCapture(file: url, size: CGSize(width: image.width, height: image.height))
+            showFlash(on: screen)
+        } catch {
+            state.capturing = false
+            state.snipError = (error as? SnipGrabber.Failure) == .noWindow ? .noWindow : .failed
         }
     }
 
@@ -69,8 +92,11 @@ final class SnipCaptureController {
 
     private func finish(_ rect: CGRect, on screen: NSScreen) {
         closeOverlay()
-        state.finishCapture(rect, screen: screen.frame.size)
-        showFlash(on: screen)
+        Task {
+            // Let the overlay leave the screen before grabbing it.
+            try? await Task.sleep(for: .milliseconds(120))
+            await complete(on: screen) { try await SnipGrabber.display(screen, rect: rect) }
+        }
     }
 
     /// `nwFlash`: a white full-screen flash fading from 0.85 to 0 over 0.35s.
@@ -92,6 +118,108 @@ final class SnipCaptureController {
         } completionHandler: {
             w.orderOut(nil)
         }
+    }
+}
+
+// MARK: - Capture (ScreenCaptureKit)
+
+enum SnipGrabber {
+    enum Failure: Error { case noDisplay, noWindow }
+
+    /// The screen, or `rect` of it (points, top-left origin within the screen), without Notcheee's own windows.
+    static func display(_ screen: NSScreen, rect: CGRect?) async throws -> CGImage {
+        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+        let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
+        guard let display = content.displays.first(where: { $0.displayID == id }) ?? content.displays.first else {
+            throw Failure.noDisplay
+        }
+        let ours = content.applications.filter { $0.processID == ProcessInfo.processInfo.processIdentifier }
+        let filter = SCContentFilter(display: display, excludingApplications: ours, exceptingWindows: [])
+        let scale = screen.backingScaleFactor
+        let config = SCStreamConfiguration()
+        let area = rect ?? CGRect(origin: .zero, size: screen.frame.size)
+        if rect != nil { config.sourceRect = area }
+        config.width = Int(area.width * scale)
+        config.height = Int(area.height * scale)
+        config.showsCursor = false
+        config.captureResolution = .best
+        return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+    }
+
+    /// The front window of the app you're using (the notch panel never takes focus, so that's the app behind it).
+    static func frontWindow() async throws -> CGImage {
+        let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
+        let me = ProcessInfo.processInfo.processIdentifier
+        let frontPID = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        // CGWindowList is ordered front to back, which SCShareableContent doesn't promise.
+        let list = (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]) ?? []
+        let normal = list.filter { ($0[kCGWindowLayer as String] as? Int) == 0 && ($0[kCGWindowOwnerPID as String] as? pid_t) != me }
+        let pick = normal.first { ($0[kCGWindowOwnerPID as String] as? pid_t) == frontPID } ?? normal.first
+        guard let windowID = pick?[kCGWindowNumber as String] as? CGWindowID,
+              let window = content.windows.first(where: { $0.windowID == windowID }) else { throw Failure.noWindow }
+        let filter = SCContentFilter(desktopIndependentWindow: window)
+        let config = SCStreamConfiguration()
+        let scale = CGFloat(filter.pointPixelScale)
+        config.width = Int(filter.contentRect.width * scale)
+        config.height = Int(filter.contentRect.height * scale)
+        config.showsCursor = false
+        config.captureResolution = .best
+        config.ignoreShadowsSingleWindow = true
+        return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+    }
+}
+
+// MARK: - Files and clipboard
+
+enum SnipStore {
+    static var folder: URL {
+        FileManager.default.urls(for: .picturesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Notcheee Snips", isDirectory: true)
+    }
+
+    static func save(_ image: CGImage) throws -> URL {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd 'at' HH.mm.ss"
+        var url = folder.appendingPathComponent("Snip \(f.string(from: Date())).png")
+        var n = 2
+        while FileManager.default.fileExists(atPath: url.path) {
+            url = folder.appendingPathComponent("Snip \(f.string(from: Date())) (\(n)).png")
+            n += 1
+        }
+        guard let dest = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        CGImageDestinationAddImage(dest, image, nil)
+        guard CGImageDestinationFinalize(dest) else { throw CocoaError(.fileWriteUnknown) }
+        return url
+    }
+
+    /// Puts the image on the clipboard as PNG (and TIFF for apps that only take that).
+    @discardableResult
+    static func copy(_ url: URL) -> Bool {
+        guard let png = try? Data(contentsOf: url) else { return false }
+        let item = NSPasteboardItem()
+        item.setData(png, forType: .png)
+        if let tiff = NSImage(data: png)?.tiffRepresentation { item.setData(tiff, forType: .tiff) }
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        return pb.writeObjects([item])
+    }
+
+    private static let thumbs = NSCache<NSURL, NSImage>()
+
+    /// A small, cached copy for the Recent row.
+    static func thumbnail(_ url: URL) -> NSImage? {
+        if let hit = thumbs.object(forKey: url as NSURL) { return hit }
+        let opts: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
+                                     kCGImageSourceThumbnailMaxPixelSize: 320,
+                                     kCGImageSourceCreateThumbnailWithTransform: true]
+        guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary) else { return nil }
+        let img = NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
+        thumbs.setObject(img, forKey: url as NSURL)
+        return img
     }
 }
 

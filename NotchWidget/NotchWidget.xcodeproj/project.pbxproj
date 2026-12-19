@@ -31,6 +31,11 @@
 		AA000519AAAAAAAAAAAA0002 /* WidgetGrid.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000519AAAAAAAAAAAA0001; };
 		AA000520AAAAAAAAAAAA0002 /* SystemMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000520AAAAAAAAAAAA0001; };
 		AA000521AAAAAAAAAAAA0002 /* SystemWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000521AAAAAAAAAAAA0001; };
+		AA000522AAAAAAAAAAAA0002 /* Spotify.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000522AAAAAAAAAAAA0001; };
+		AA000523AAAAAAAAAAAA0002 /* MusicPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000523AAAAAAAAAAAA0001; };
+		AA000524AAAAAAAAAAAA0002 /* LiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000524AAAAAAAAAAAA0001; };
+		AA000525AAAAAAAAAAAA0002 /* QuickPanels.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000525AAAAAAAAAAAA0001; };
+		AA000526AAAAAAAAAAAA0002 /* AudioPulse.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000526AAAAAAAAAAAA0001; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -62,6 +67,11 @@
 		AA000518AAAAAAAAAAAA0001 /* WidgetLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetLayout.swift; sourceTree = "<group>"; };
 		AA000519AAAAAAAAAAAA0001 /* WidgetGrid.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetGrid.swift; sourceTree = "<group>"; };
 		AA000520AAAAAAAAAAAA0001 /* SystemMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemMonitor.swift; sourceTree = "<group>"; };
+		AA000522AAAAAAAAAAAA0001 /* Spotify.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Spotify.swift; sourceTree = "<group>"; };
+		AA000523AAAAAAAAAAAA0001 /* MusicPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicPanel.swift; sourceTree = "<group>"; };
+		AA000524AAAAAAAAAAAA0001 /* LiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveActivity.swift; sourceTree = "<group>"; };
+		AA000525AAAAAAAAAAAA0001 /* QuickPanels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickPanels.swift; sourceTree = "<group>"; };
+		AA000526AAAAAAAAAAAA0001 /* AudioPulse.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioPulse.swift; sourceTree = "<group>"; };
 		AA000521AAAAAAAAAAAA0001 /* SystemWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemWidgets.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -107,6 +117,9 @@
 				AA000513AAAAAAAAAAAA0001 /* CalendarService.swift */,
 				AA000514AAAAAAAAAAAA0001 /* ReminderSync.swift */,
 				AA000520AAAAAAAAAAAA0001 /* SystemMonitor.swift */,
+				AA000522AAAAAAAAAAAA0001 /* Spotify.swift */,
+				AA000524AAAAAAAAAAAA0001 /* LiveActivity.swift */,
+				AA000526AAAAAAAAAAAA0001 /* AudioPulse.swift */,
 				AA000519AAAAAAAAAAAA0001 /* WidgetGrid.swift */,
 				AA000518AAAAAAAAAAAA0001 /* WidgetLayout.swift */,
 				AA000516AAAAAAAAAAAA0001 /* UrgentReminders.h */,
@@ -123,6 +136,8 @@
 			isa = PBXGroup;
 			children = (
 				AA000505AAAAAAAAAAAA0001 /* DayStripCard.swift */,
+				AA000523AAAAAAAAAAAA0001 /* MusicPanel.swift */,
+				AA000525AAAAAAAAAAAA0001 /* QuickPanels.swift */,
 				AA000506AAAAAAAAAAAA0001 /* FocusCard.swift */,
 				AA000507AAAAAAAAAAAA0001 /* RemindersCard.swift */,
 				AA000508AAAAAAAAAAAA0001 /* InboxCard.swift */,
@@ -212,6 +227,11 @@
 				AA000514AAAAAAAAAAAA0002 /* ReminderSync.swift in Sources */,
 				AA000521AAAAAAAAAAAA0002 /* SystemWidgets.swift in Sources */,
 				AA000520AAAAAAAAAAAA0002 /* SystemMonitor.swift in Sources */,
+				AA000522AAAAAAAAAAAA0002 /* Spotify.swift in Sources */,
+				AA000523AAAAAAAAAAAA0002 /* MusicPanel.swift in Sources */,
+				AA000524AAAAAAAAAAAA0002 /* LiveActivity.swift in Sources */,
+				AA000525AAAAAAAAAAAA0002 /* QuickPanels.swift in Sources */,
+				AA000526AAAAAAAAAAAA0002 /* AudioPulse.swift in Sources */,
 				AA000519AAAAAAAAAAAA0002 /* WidgetGrid.swift in Sources */,
 				AA000518AAAAAAAAAAAA0002 /* WidgetLayout.swift in Sources */,
 				AA000515AAAAAAAAAAAA0002 /* UrgentReminders.m in Sources */,
@@ -348,7 +368,10 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = NotchWidget/NotchWidget.entitlements;
-				CODE_SIGN_STYLE = Automatic;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Manual;
+				DEVELOPMENT_TEAM = W7B7V36WK4;
+				PROVISIONING_PROFILE_SPECIFIER = "";
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -363,6 +386,7 @@
 				PRODUCT_NAME = Notcheee;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "NotchWidget/NotchWidget-Bridging-Header.h";
+				SPOTIFY_CLIENT_ID = 10e1f34d33174d3fad3b03536f654982;
 				SWIFT_VERSION = 5.0;
 			};
 			name = Debug;
@@ -371,7 +395,10 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = NotchWidget/NotchWidget.entitlements;
-				CODE_SIGN_STYLE = Automatic;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Manual;
+				DEVELOPMENT_TEAM = W7B7V36WK4;
+				PROVISIONING_PROFILE_SPECIFIER = "";
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -386,6 +413,7 @@
 				PRODUCT_NAME = Notcheee;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "NotchWidget/NotchWidget-Bridging-Header.h";
+				SPOTIFY_CLIENT_ID = 10e1f34d33174d3fad3b03536f654982;
 				SWIFT_VERSION = 5.0;
 			};
 			name = Release;

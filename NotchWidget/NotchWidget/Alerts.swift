@@ -131,3 +131,42 @@ enum ReminderNotifier {
         }
     }
 }
+
+// MARK: - Do Not Disturb during focus (via the user's own Shortcuts)
+
+/// macOS has no public API to switch Focus modes, so Notcheee runs two shortcuts the user makes once
+/// in the Shortcuts app ("Set Focus" → Do Not Disturb On / Off). Runs locally via /usr/bin/shortcuts.
+enum FocusModeShortcuts {
+    static let onName = "Notcheee Focus On"
+    static let offName = "Notcheee Focus Off"
+
+    /// Runs the On or Off shortcut; `completion` gets a problem description, or nil when it worked.
+    static func run(_ on: Bool, completion: @escaping @MainActor (String?) -> Void) {
+        let name = on ? onName : offName
+        DispatchQueue.global(qos: .userInitiated).async {
+            let (status, err) = execute(name)
+            let problem: String? = status == 0 ? nil
+                : err.localizedCaseInsensitiveContains("couldn") || err.localizedCaseInsensitiveContains("not found")
+                    ? "Shortcut “\(name)” wasn’t found. Create it in the Shortcuts app."
+                    : "Shortcut “\(name)” failed\(err.isEmpty ? "" : ": \(err)")"
+            Task { @MainActor in completion(problem) }
+        }
+    }
+
+    static func runBlocking(_ on: Bool) {
+        _ = execute(on ? onName : offName)
+    }
+
+    private static func execute(_ name: String) -> (Int32, String) {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/shortcuts")
+        p.arguments = ["run", name]
+        let errPipe = Pipe()
+        p.standardError = errPipe
+        p.standardOutput = Pipe()
+        do { try p.run() } catch { return (-1, error.localizedDescription) }
+        p.waitUntilExit()
+        let err = String(data: errPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+        return (p.terminationStatus, err.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+}

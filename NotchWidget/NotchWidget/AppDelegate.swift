@@ -16,6 +16,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             CalendarService.shared.requestAccess()
         }
         ReminderSync.shared.start(state: NotchState.shared)
+        LiveEvents.shared.start(state: NotchState.shared)
+        GlobalHotKey.shared.action = { NotchState.shared.openQuickCapture() }
+        NotchState.shared.hotKeyFailed = !GlobalHotKey.shared.register(NotchState.shared.prefs.hotKey)
     }
 
     /// Show the "Working On" time's-up banner even while the app counts as frontmost.
@@ -26,6 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        NotchState.shared.shutdown()
         windowController?.close()
     }
 
@@ -42,15 +46,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         menu.addItem(withTitle: "Start last task, ending in 6s", action: #selector(startTaskEndingSoon), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Add reminder due in 5s", action: #selector(reminderDueSoon), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Finish working-on task", action: #selector(finishTask), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Show song banner (current song)", action: #selector(songBanner), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Show charging banner", action: #selector(chargingBanner), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Show headphones banner", action: #selector(audioBanner), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Show review pending icon", action: #selector(reviewPending), keyEquivalent: "").target = self
         menu.addItem(.separator())
         #endif
+        menu.addItem(withTitle: "Quick Capture", action: #selector(quickCapture), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Review My Day", action: #selector(reviewDay), keyEquivalent: "").target = self
+        menu.addItem(.separator())
         menu.addItem(withTitle: "Quit Notcheee", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         item.menu = menu
         statusItem = item
     }
 
+    @objc private func quickCapture()     { NotchState.shared.openQuickCapture() }
+    @objc private func reviewDay()        { NotchState.shared.openReview() }
     @objc private func endTimerSoon()     { NotchState.shared.simulateTimerEnd() }
     @objc private func startTaskEndingSoon() { NotchState.shared.simulateTaskEnding() }
     @objc private func finishTask()          { NotchState.shared.finishTask() }
+    @objc private func songBanner() {
+        let np = SystemMonitor.shared.nowPlaying
+        SystemMonitor.shared.refreshNowPlayingSoon()
+        NotchState.shared.showActivity(.music(title: np?.title ?? "Blinding Lights",
+                                              artist: np?.artist ?? "The Weeknd",
+                                              bundleID: np?.bundleID ?? "com.spotify.client"))
+    }
+    @objc private func reviewPending()  { NotchState.shared.simulateReviewPending() }
+    @objc private func chargingBanner() { NotchState.shared.showActivity(.charging(percent: 76)) }
+    @objc private func audioBanner()    { NotchState.shared.showActivity(.audioDevice(name: "AirPods Pro", headphones: true)) }
     @objc private func reminderDueSoon()     { NotchState.shared.simulateReminderDue() }
 }

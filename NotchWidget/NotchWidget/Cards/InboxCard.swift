@@ -101,7 +101,7 @@ private struct InboxRow: View {
         HStack(spacing: 8) {
             Marquee(text: item.text)
                 .foregroundStyle(NT.label)
-            Text(Fmt.ago(item.t, state.now))
+            Text(item.due.map { Fmt.day($0, state.now).capitalized } ?? Fmt.ago(item.t, state.now))
                 .font(NT.font(11))
                 .foregroundStyle(NT.tertiary)
                 .opacity(hovering ? 0 : 1)

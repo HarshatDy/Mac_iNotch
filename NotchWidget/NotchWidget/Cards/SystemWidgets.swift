@@ -4,14 +4,14 @@ import AppKit
 // System widgets available from the widget basket. Each subscribes to the SystemMonitor feeds it
 // shows only while it's on screen.
 
-private extension View {
+extension View {
     func feeds(_ feeds: SystemMonitor.Feed...) -> some View {
         onAppear { feeds.forEach { SystemMonitor.shared.acquire($0) } }
             .onDisappear { feeds.forEach { SystemMonitor.shared.release($0) } }
     }
 }
 
-private enum SysFmt {
+enum SysFmt {
     static func bytes(_ b: Double) -> String {
         ByteCountFormatter.string(fromByteCount: Int64(b), countStyle: .memory)
     }
@@ -50,7 +50,7 @@ private struct BigValue: View {
     }
 }
 
-private struct Meter: View {
+struct Meter: View {
     let value: Double
     let color: Color
     var height: CGFloat = 6
@@ -330,23 +330,31 @@ private struct VolumeSlider: View {
 
 // MARK: - Now Playing
 
+/// Album art, song, progress and controls. Large size also lists what's up next on Spotify; the list
+/// button opens the full Up Next / Playlists panel.
 struct NowPlayingWidget: View {
     @Environment(NotchState.self) private var state
     @Environment(\.widgetSpan) private var span
     private let monitor = SystemMonitor.shared
+    private let spotify = SpotifyService.shared
 
     var body: some View {
         Card(spacing: 8) {
             CardTitle(icon: .music, color: NT.pink) {
                 Text("Now Playing")
             } right: {
-                if let np = monitor.nowPlaying { Text(np.app).fontWeight(.regular).foregroundStyle(NT.tertiary) }
+                HStack(spacing: 6) {
+                    if let np = monitor.nowPlaying { Text(np.app).fontWeight(.regular).foregroundStyle(NT.tertiary) }
+                    Button { state.showMusic = true } label: { Icon(name: .list, size: 11, stroke: 2.2) }
+                        .buttonStyle(MiniButtonStyle(size: 20))
+                        .help("Up next and playlists")
+                }
             }
             if let np = monitor.nowPlaying {
                 let elapsed = min(np.duration, np.position + (np.playing ? state.now.timeIntervalSince(np.fetchedAt) : 0))
+                let artSize: CGFloat = span.rows > 1 ? 72 : 44
                 HStack(spacing: 12) {
-                    AppIcon(bundleID: np.bundleID)
-                        .frame(width: span.rows > 1 ? 72 : 44, height: span.rows > 1 ? 72 : 44)
+                    AlbumArt(image: monitor.artwork, bundleID: np.bundleID, size: artSize)
                     VStack(alignment: .leading, spacing: 2) {
                         Marquee(text: np.title)
                             .font(NT.font(span.rows > 1 ? 16 : 14, .semibold))
@@ -356,6 +364,10 @@ struct NowPlayingWidget: View {
                             .foregroundStyle(NT.secondary)
                             .lineLimit(1)
                     }
+                }
+                if span.rows > 1 && np.bundleID == "com.spotify.client" && spotify.connected {
+                    UpNextPreview(tracks: Array(spotify.queue.prefix(3)))
+                        .task(id: np.trackKey) { await spotify.refreshQueue(force: true) }
                 }
                 Spacer(minLength: 0)
                 HStack(spacing: 8) {
@@ -385,15 +397,72 @@ struct NowPlayingWidget: View {
     }
 }
 
-private struct AppIcon: View {
+/// The song's cover, or the player's app icon until it loads.
+struct AlbumArt: View {
+    let image: NSImage?
     let bundleID: String
+    let size: CGFloat
 
     var body: some View {
-        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
-            Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().aspectRatio(contentMode: .fit)
-        } else {
-            Icon(name: .music, size: 24, color: NT.pink)
+        Group {
+            if let image {
+                Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
+                    .frame(width: size, height: size)
+                    .clipShape(RoundedRectangle(cornerRadius: size * 0.12))
+                    .overlay(RoundedRectangle(cornerRadius: size * 0.12).strokeBorder(Color.white.opacity(0.12), lineWidth: 0.5))
+                    .shadow(color: .black.opacity(0.35), radius: 6, y: 3)
+            } else if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
+                Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().aspectRatio(contentMode: .fit)
+            } else {
+                Icon(name: .music, size: size * 0.4, color: NT.pink)
+            }
         }
+        .frame(width: size, height: size)
+        .animation(.easeOut(duration: 0.25), value: image)
+    }
+}
+
+/// The next few Spotify songs, in the large Now Playing widget.
+private struct UpNextPreview: View {
+    let tracks: [SpotifyTrack]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Up next")
+                .font(NT.font(10.5, .medium))
+                .foregroundStyle(NT.tertiary)
+            ForEach(tracks) { t in
+                Button { Task { await SpotifyService.shared.jump(to: t) } } label: {
+                    HStack(spacing: 6) {
+                        CoverThumb(url: t.imageURL, size: 18)
+                        Text(t.name).foregroundStyle(NT.label).lineLimit(1)
+                        Text(t.artist).foregroundStyle(NT.tertiary).lineLimit(1)
+                        Spacer(minLength: 0)
+                    }
+                    .font(NT.font(11))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Play now")
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// A small cover image loaded from Spotify.
+struct CoverThumb: View {
+    let url: URL?
+    let size: CGFloat
+
+    var body: some View {
+        AsyncImage(url: url) { image in
+            image.resizable().aspectRatio(contentMode: .fill)
+        } placeholder: {
+            Color.white.opacity(0.08)
+        }
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: max(3, size * 0.12)))
     }
 }
 

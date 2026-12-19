@@ -1,6 +1,8 @@
 import SwiftUI
 
-/// Screen Snip: capture mode, capture button and the four most recent snips.
+/// Screen Snip: capture mode, capture button and the most recent snips. Each capture is saved to
+/// ~/Pictures/Notcheee Snips and copied to the clipboard; click a thumbnail to copy it again, drag it
+/// into another app, or right-click for more.
 struct SnipsCard: View {
     @Environment(NotchState.self) private var state
     @Environment(\.widgetSpan) private var span
@@ -18,21 +20,25 @@ struct SnipsCard: View {
                         SegOption(value: SnipMode.window, icon: .window, help: "Window"),
                         SegOption(value: SnipMode.screen, icon: .display, help: "Entire screen"),
                     ], value: $state.snipMode)
-                    Button { state.capture() } label: {
-                        HStack(spacing: 6) {
-                            Text("Capture")
-                            Text("⇧⌘4").font(NT.font(11)).opacity(0.6)
-                        }
+                    Button { state.capture() } label: { Text("Capture") }
+                        .buttonStyle(NButtonStyle(variant: .prom, stretch: true))
+                    if let error = state.snipError {
+                        SnipErrorNote(error: error)
                     }
-                    .buttonStyle(NButtonStyle(variant: .prom, stretch: true))
                 }
                 .frame(width: 150)
 
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Recent")
-                        .font(NT.font(12, .medium))
-                        .foregroundStyle(NT.tertiary)
-                        .frame(height: 16)
+                    HStack {
+                        Text("Recent")
+                            .font(NT.font(12, .medium))
+                            .foregroundStyle(NT.tertiary)
+                        Spacer(minLength: 0)
+                        Button { NSWorkspace.shared.open(SnipStore.folder) } label: { Icon(name: .folder, size: 11, stroke: 2) }
+                            .buttonStyle(MiniButtonStyle(size: 20))
+                            .help("Open the Notcheee Snips folder")
+                    }
+                    .frame(height: 16)
                     // Two thumbnails per row in a 2-column widget, four when wider; a second row when tall.
                     let perRow = span.cols >= 3 ? 4 : 2
                     let rowCount = span.cols < 3 && span.rows > 1 ? 2 : 1
@@ -61,6 +67,7 @@ struct SnipsCard: View {
     }
 
     private func copy(_ id: UUID) {
+        guard let snip = state.snips.first(where: { $0.id == id }), SnipStore.copy(snip.url) else { return }
         copied = id
         Task {
             try? await Task.sleep(for: .milliseconds(1400))
@@ -79,28 +86,39 @@ private struct SnipThumb: View {
     @State private var hovering = false
 
     var body: some View {
-        let r = snip.rect
-        let k = min(Self.tw / max(1, r.width), Self.th / max(1, r.height))
+        let k = min(Self.tw / max(1, snip.size.width), Self.th / max(1, snip.size.height))
 
         VStack(spacing: 4) {
             ZStack(alignment: .topTrailing) {
-                SnipImage(wallpaper: state.wallpaper)
-                    .frame(width: snip.screen.width * k, height: snip.screen.height * k)
-                    .offset(x: -r.minX * k, y: -r.minY * k)
-                    .frame(width: r.width * k, height: r.height * k, alignment: .topLeading)
-                    .clipShape(RoundedRectangle(cornerRadius: 4))
-                    .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Color.white.opacity(0.25), lineWidth: 0.5))
-                    .frame(width: Self.tw, height: Self.th)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.04)))
-                    .contentShape(Rectangle())
-                    .onTapGesture(perform: onCopy)
-                    .help("\(Int(r.width)) × \(Int(r.height))")
+                Group {
+                    if let image = SnipStore.thumbnail(snip.url) {
+                        Image(nsImage: image).resizable().interpolation(.high)
+                    } else {
+                        Color.white.opacity(0.06)
+                    }
+                }
+                .frame(width: max(8, snip.size.width * k), height: max(8, snip.size.height * k))
+                .clipShape(RoundedRectangle(cornerRadius: 4))
+                .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Color.white.opacity(0.25), lineWidth: 0.5))
+                .frame(width: Self.tw, height: Self.th)
+                .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.04)))
+                .contentShape(Rectangle())
+                .onTapGesture(perform: onCopy)
+                .onDrag { NSItemProvider(contentsOf: snip.url) ?? NSItemProvider() }
+                .contextMenu {
+                    Button("Copy") { onCopy() }
+                    Button("Open") { NSWorkspace.shared.open(snip.url) }
+                    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([snip.url]) }
+                    Divider()
+                    Button("Move to Trash") { state.deleteSnip(snip.id) }
+                }
+                .help("\(Int(snip.size.width)) × \(Int(snip.size.height)) · click to copy, drag to use")
 
                 Button { state.deleteSnip(snip.id) } label: { Icon(name: .xmark, size: 10, stroke: 2.4) }
                     .buttonStyle(MiniButtonStyle(size: 18,
                                                  background: Color(red: 60 / 255, green: 60 / 255, blue: 66 / 255).opacity(0.95),
                                                  hoverBackground: Color(red: 80 / 255, green: 80 / 255, blue: 86 / 255)))
-                    .help("Delete")
+                    .help("Move to Trash")
                     .offset(x: 6, y: -6)
                     .opacity(hovering ? 1 : 0)
                     .allowsHitTesting(hovering)
@@ -118,26 +136,35 @@ private struct SnipThumb: View {
     }
 }
 
-/// Stand-in snip content until real capture is wired up: the matching crop of the desktop wallpaper.
-private struct SnipImage: View {
-    let wallpaper: NSImage?
+/// Why the last capture didn't happen, with a way to fix it.
+private struct SnipErrorNote: View {
+    @Environment(NotchState.self) private var state
+    let error: SnipError
 
     var body: some View {
-        if let wallpaper {
-            Image(nsImage: wallpaper)
-                .resizable()
-                .aspectRatio(contentMode: .fill)
-        } else {
-            ZStack {
-                LinearGradient(colors: [Color(red: 0.16, green: 0.18, blue: 0.33),
-                                        Color(red: 0.10, green: 0.14, blue: 0.22),
-                                        Color(red: 0.17, green: 0.14, blue: 0.30)],
-                               startPoint: .topLeading, endPoint: .bottomTrailing)
-                RadialGradient(colors: [Color(red: 0.32, green: 0.36, blue: 0.70).opacity(0.9), .clear],
-                               center: UnitPoint(x: 0.18, y: 0.3), startRadius: 0, endRadius: 400)
-                RadialGradient(colors: [Color(red: 0.22, green: 0.45, blue: 0.62).opacity(0.8), .clear],
-                               center: UnitPoint(x: 0.82, y: 0.7), startRadius: 0, endRadius: 380)
+        VStack(alignment: .leading, spacing: 4) {
+            Text(message)
+                .font(NT.font(10.5))
+                .foregroundStyle(NT.orange)
+                .fixedSize(horizontal: false, vertical: true)
+            if error == .permission {
+                Button("Open Privacy Settings") {
+                    if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
+                        NSWorkspace.shared.open(url)
+                    }
+                }
+                .buttonStyle(.plain)
+                .font(NT.font(10.5, .medium))
+                .foregroundStyle(NT.blue)
             }
+        }
+    }
+
+    private var message: String {
+        switch error {
+        case .permission: return "Allow Notcheee under Screen & System Audio Recording, then try again."
+        case .noWindow:   return "No window to capture."
+        case .failed:     return "Couldn’t capture the screen."
         }
     }
 }
