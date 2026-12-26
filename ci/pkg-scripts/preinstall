@@ -1,0 +1,7 @@
+#!/bin/bash
+# Quit a running copy so it can be replaced.
+if pkill -x Notcheee; then
+    for _ in {1..25}; do pgrep -xq Notcheee || break; sleep 0.2; done
+    pkill -9 -x Notcheee
+fi
+exit 0

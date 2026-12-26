@@ -8,6 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
+        if AppEnv.isTesting { return }   // unit tests only need the process: no windows, prompts or hotkeys
         windowController = NotchWindowController(state: NotchState.shared)
         windowController?.showWindow(nil)
         setupStatusItem()
@@ -30,6 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        if AppEnv.isTesting { return }
         LockScreenController.shared.shutdown()
         NotchState.shared.shutdown()
         windowController?.close()

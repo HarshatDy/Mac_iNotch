@@ -12,6 +12,7 @@ enum Alerts {
     /// Starts ringing; keeps going until `stop()` is called (i.e. the alarm is acknowledged).
     static func start(_ type: AlertType) {
         stop()
+        if AppEnv.isTesting { return }
         switch type {
         case .sound:
             player = try? AVAudioPlayer(data: chime)
@@ -80,6 +81,7 @@ enum TaskNotifier {
     private static let id = "working-on-task"
 
     static func schedule(title: String, minutes: Int, at date: Date) {
+        if AppEnv.isTesting { return }
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: [id])
         center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
@@ -94,6 +96,7 @@ enum TaskNotifier {
     }
 
     static func cancel() {
+        if AppEnv.isTesting { return }
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: [id])
         center.removeDeliveredNotifications(withIdentifiers: [id])
@@ -107,6 +110,7 @@ enum ReminderNotifier {
 
     /// Replaces every pending reminder notification with one per future, alarm-on reminder.
     static func sync(_ reminders: [Reminder]) {
+        if AppEnv.isTesting { return }
         let wanted: [(id: String, title: String, body: String, due: Date)] = reminders.compactMap { r in
             guard r.alarm, let due = r.due, due > Date() else { return nil }
             return (prefix + r.id.uuidString, r.title, "Reminder · \(Fmt.time(due))", due)

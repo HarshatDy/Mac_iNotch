@@ -320,7 +320,8 @@ final class NotchState {
     // Hooks installed by the window layer for Quick Capture
     @ObservationIgnored var focusPanel: (() -> Void)?
 
-    private init() {
+    /// The app uses `shared`; unit tests make their own.
+    init() {
         let now = Date()
         reminders = Store.load(Store.reminders, default: Self.seedReminders(now))
         inbox = Store.load(Store.inbox, default: [

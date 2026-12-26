@@ -12,6 +12,13 @@ struct ParsedReminder {
 enum RepeatRule: String, Codable, CaseIterable {
     case daily, weekdays, weekly, monthly
 
+    /// Weekdays are Monday–Friday everywhere, matching the rule synced to Apple Reminders.
+    /// (`isDateInWeekend` depends on the region: in India only Sunday counts.)
+    static func isSaturdayOrSunday(_ d: Date) -> Bool {
+        let weekday = Calendar.current.component(.weekday, from: d)
+        return weekday == 1 || weekday == 7
+    }
+
     /// One step forward from `d`, keeping the time of day.
     func step(_ d: Date) -> Date {
         let cal = Calendar.current
@@ -21,7 +28,7 @@ enum RepeatRule: String, Codable, CaseIterable {
         case .monthly: return cal.date(byAdding: .month, value: 1, to: d) ?? d
         case .weekdays:
             var next = cal.date(byAdding: .day, value: 1, to: d) ?? d
-            while cal.isDateInWeekend(next) { next = cal.date(byAdding: .day, value: 1, to: next) ?? next }
+            while RepeatRule.isSaturdayOrSunday(next) { next = cal.date(byAdding: .day, value: 1, to: next) ?? next }
             return next
         }
     }
@@ -149,7 +156,7 @@ enum ReminderParser {
             due = nine > now ? nine : cal.date(byAdding: .day, value: 1, to: nine)
         }
         if rule == .weekdays, var d = due {
-            while cal.isDateInWeekend(d) { d = cal.date(byAdding: .day, value: 1, to: d) ?? d }
+            while RepeatRule.isSaturdayOrSunday(d) { d = cal.date(byAdding: .day, value: 1, to: d) ?? d }
             due = d
         }
 

@@ -1,0 +1,8 @@
+#!/bin/bash
+# Give the app to the logged-in user (so it can be updated or trashed without sudo) and open it.
+USER_NAME="$(stat -f %Su /dev/console)"
+if [[ -n "$USER_NAME" && "$USER_NAME" != root && "$USER_NAME" != loginwindow ]]; then
+    chown -R "$USER_NAME" /Applications/Notcheee.app
+    launchctl asuser "$(id -u "$USER_NAME")" sudo -u "$USER_NAME" open /Applications/Notcheee.app
+fi
+exit 0

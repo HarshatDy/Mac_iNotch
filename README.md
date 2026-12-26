@@ -64,6 +64,9 @@ design_handoff_notch_widget/
 │       │                            Snips, Work, Alarm, Settings, LockScreenWidgets)
 │       ├── Info.plist
 │       └── NotchWidget.entitlements
+├── NotchWidget/NotchWidgetTests/    Unit tests
+├── ci/                              Test, package and smoke-test scripts used by the release pipeline
+├── .github/workflows/release.yml    Release pipeline (GitHub Actions)
 ├── scripts/install.sh               Build + install into /Applications in one step
 ├── mac-os-widgets/                  Design handoff (V2) the app is built from
 └── docs/design-handoff-v1.md        Earlier (V1) design handoff, kept for reference
@@ -90,6 +93,40 @@ This builds a Release copy, quits Notcheee if it's running, replaces (or adds)
 If `/Applications` isn't writable for your account, run it with `sudo`.
 
 The manual steps below do the same thing by hand.
+
+---
+
+## Release pipeline (tests → installer → download link)
+
+On GitHub: **Actions → Release → Run workflow**, pick a **branch**, type a **version** (e.g. `0.4.0`).
+It stops at the first failure, so a broken build never gets a link:
+
+1. Runs the unit tests (`ci/test.sh`).
+2. Builds a universal Release app and wraps it in `Notcheee.pkg` (`ci/build-pkg.sh`).
+3. Installs that package on the build machine, and checks the app opens, stays up, and survives a
+   reinstall (`ci/smoke-test.sh`).
+4. Publishes it under **Releases**. The link is on the run's summary page.
+
+| Branch | Result |
+|---|---|
+| `main` | Full release. Always at `https://github.com/HarshatDy/Mac_iNotch/releases/latest/download/Notcheee.pkg` |
+| any other | Pre-release with its own link; the "latest" link doesn't change |
+
+The **Run workflow** button appears once `release.yml` is on `main`, and the branch you pick must contain it too.
+
+**Installing a release:** open `Notcheee.pkg`. The app isn't notarized (that needs a paid Apple account), so
+the first time macOS blocks it: click **Done**, then **System Settings → Privacy & Security → Open Anyway**.
+To skip that, install from Terminal:
+
+```bash
+curl -fLo /tmp/Notcheee.pkg https://github.com/HarshatDy/Mac_iNotch/releases/latest/download/Notcheee.pkg \
+  && sudo installer -pkg /tmp/Notcheee.pkg -target /
+```
+
+Releases are ad-hoc signed, so macOS asks for permissions (Calendar, Reminders, …) again after each update.
+
+To run the tests or build the package locally: `ci/test.sh` and `ci/build-pkg.sh 0.4.0`
+(written to `build/dist/`). Tests use a separate bundle ID and never touch your own data.
 
 ---
 
