@@ -119,8 +119,9 @@ the first time macOS blocks it: click **Done**, then **System Settings → Priva
 To skip that, install from Terminal:
 
 ```bash
-curl -fLo /tmp/Notcheee.pkg https://github.com/HarshatDy/Mac_iNotch/releases/latest/download/Notcheee.pkg \
-  && sudo installer -pkg /tmp/Notcheee.pkg -target /
+d=$(mktemp -d) \
+  && curl -fLo "$d/Notcheee.pkg" https://github.com/HarshatDy/Mac_iNotch/releases/latest/download/Notcheee.pkg \
+  && sudo installer -pkg "$d/Notcheee.pkg" -target /
 ```
 
 Releases are ad-hoc signed, so macOS asks for permissions (Calendar, Reminders, …) again after each update.

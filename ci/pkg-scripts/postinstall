@@ -1,8 +1,11 @@
 #!/bin/bash
-# Give the app to the logged-in user (so it can be updated or trashed without sudo) and open it.
+# Let an admin user update or trash the app without sudo, then open it.
 USER_NAME="$(stat -f %Su /dev/console)"
 if [[ -n "$USER_NAME" && "$USER_NAME" != root && "$USER_NAME" != loginwindow ]]; then
-    chown -R "$USER_NAME" /Applications/Notcheee.app
+    # Admins only: they can already change /Applications. For anyone else the app stays owned by root.
+    if dseditgroup -o checkmember -m "$USER_NAME" admin >/dev/null 2>&1; then
+        chown -R "$USER_NAME" /Applications/Notcheee.app
+    fi
     launchctl asuser "$(id -u "$USER_NAME")" sudo -u "$USER_NAME" open /Applications/Notcheee.app
 fi
 exit 0

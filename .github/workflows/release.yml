@@ -96,7 +96,7 @@ jobs:
 
           **Or in Terminal, with no warning:**
           \`\`\`bash
-          curl -fLo /tmp/Notcheee.pkg $url && sudo installer -pkg /tmp/Notcheee.pkg -target /
+          d=\$(mktemp -d) && curl -fLo "\$d/Notcheee.pkg" $url && sudo installer -pkg "\$d/Notcheee.pkg" -target /
           \`\`\`
           EOF
           if [[ "$GITHUB_REF_NAME" == main ]]; then kind=--latest; else kind=--prerelease; fi
