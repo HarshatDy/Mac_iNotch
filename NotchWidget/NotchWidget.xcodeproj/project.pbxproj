@@ -27,7 +27,34 @@
 		AA000513AAAAAAAAAAAA0002 /* CalendarService.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000513AAAAAAAAAAAA0001 /* CalendarService.swift */; };
 		AA000514AAAAAAAAAAAA0002 /* ReminderSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000514AAAAAAAAAAAA0001; };
 		AA000515AAAAAAAAAAAA0002 /* UrgentReminders.m in Sources */ = {isa = PBXBuildFile; fileRef = AA000515AAAAAAAAAAAA0001; };
+		AA000518AAAAAAAAAAAA0002 /* WidgetLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000518AAAAAAAAAAAA0001; };
+		AA000519AAAAAAAAAAAA0002 /* WidgetGrid.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000519AAAAAAAAAAAA0001; };
+		AA000520AAAAAAAAAAAA0002 /* SystemMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000520AAAAAAAAAAAA0001; };
+		AA000521AAAAAAAAAAAA0002 /* SystemWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000521AAAAAAAAAAAA0001; };
+		AA000522AAAAAAAAAAAA0002 /* Spotify.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000522AAAAAAAAAAAA0001; };
+		AA000523AAAAAAAAAAAA0002 /* MusicPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000523AAAAAAAAAAAA0001; };
+		AA000524AAAAAAAAAAAA0002 /* LiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000524AAAAAAAAAAAA0001; };
+		AA000525AAAAAAAAAAAA0002 /* QuickPanels.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000525AAAAAAAAAAAA0001; };
+		AA000529AAAAAAAAAAAA0002 /* LockScreenWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000529AAAAAAAAAAAA0001; };
+		AA000528AAAAAAAAAAAA0002 /* LockScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000528AAAAAAAAAAAA0001; };
+		AA000527AAAAAAAAAAAA0002 /* LockScreenSpace.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000527AAAAAAAAAAAA0001; };
+		AA000526AAAAAAAAAAAA0002 /* AudioPulse.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000526AAAAAAAAAAAA0001; };
+		AA000530AAAAAAAAAAAA0002 /* AppEnv.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000530AAAAAAAAAAAA0001 /* AppEnv.swift */; };
+		AA000601AAAAAAAAAAAA0002 /* ReminderParserTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000601AAAAAAAAAAAA0001 /* ReminderParserTests.swift */; };
+		AA000602AAAAAAAAAAAA0002 /* WidgetLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000602AAAAAAAAAAAA0001 /* WidgetLayoutTests.swift */; };
+		AA000603AAAAAAAAAAAA0002 /* SavedDataTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000603AAAAAAAAAAAA0001 /* SavedDataTests.swift */; };
+		AA000604AAAAAAAAAAAA0002 /* NotchStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000604AAAAAAAAAAAA0001 /* NotchStateTests.swift */; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		AA000630AAAAAAAAAAAA0001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = AA000001AAAAAAAAAAAA0001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = AA000010AAAAAAAAAAAA0001;
+			remoteInfo = NotchWidget;
+		};
+/* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		AA000020AAAAAAAAAAAA0001 /* Notcheee.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Notcheee.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -55,6 +82,24 @@
 		AA000515AAAAAAAAAAAA0001 /* UrgentReminders.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = UrgentReminders.m; sourceTree = "<group>"; };
 		AA000516AAAAAAAAAAAA0001 /* UrgentReminders.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = UrgentReminders.h; sourceTree = "<group>"; };
 		AA000517AAAAAAAAAAAA0001 /* NotchWidget-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "NotchWidget-Bridging-Header.h"; sourceTree = "<group>"; };
+		AA000518AAAAAAAAAAAA0001 /* WidgetLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetLayout.swift; sourceTree = "<group>"; };
+		AA000519AAAAAAAAAAAA0001 /* WidgetGrid.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetGrid.swift; sourceTree = "<group>"; };
+		AA000520AAAAAAAAAAAA0001 /* SystemMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemMonitor.swift; sourceTree = "<group>"; };
+		AA000522AAAAAAAAAAAA0001 /* Spotify.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Spotify.swift; sourceTree = "<group>"; };
+		AA000523AAAAAAAAAAAA0001 /* MusicPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicPanel.swift; sourceTree = "<group>"; };
+		AA000524AAAAAAAAAAAA0001 /* LiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveActivity.swift; sourceTree = "<group>"; };
+		AA000525AAAAAAAAAAAA0001 /* QuickPanels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickPanels.swift; sourceTree = "<group>"; };
+		AA000529AAAAAAAAAAAA0001 /* LockScreenWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LockScreenWidgets.swift; sourceTree = "<group>"; };
+		AA000528AAAAAAAAAAAA0001 /* LockScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LockScreen.swift; sourceTree = "<group>"; };
+		AA000527AAAAAAAAAAAA0001 /* LockScreenSpace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LockScreenSpace.swift; sourceTree = "<group>"; };
+		AA000526AAAAAAAAAAAA0001 /* AudioPulse.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioPulse.swift; sourceTree = "<group>"; };
+		AA000521AAAAAAAAAAAA0001 /* SystemWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemWidgets.swift; sourceTree = "<group>"; };
+		AA000530AAAAAAAAAAAA0001 /* AppEnv.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppEnv.swift; sourceTree = "<group>"; };
+		AA000601AAAAAAAAAAAA0001 /* ReminderParserTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderParserTests.swift; sourceTree = "<group>"; };
+		AA000602AAAAAAAAAAAA0001 /* WidgetLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetLayoutTests.swift; sourceTree = "<group>"; };
+		AA000603AAAAAAAAAAAA0001 /* SavedDataTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedDataTests.swift; sourceTree = "<group>"; };
+		AA000604AAAAAAAAAAAA0001 /* NotchStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotchStateTests.swift; sourceTree = "<group>"; };
+		AA000620AAAAAAAAAAAA0001 /* NotchWidgetTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = NotchWidgetTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -72,6 +117,7 @@
 			isa = PBXGroup;
 			children = (
 				AA000007AAAAAAAAAAAA0001 /* NotchWidget */,
+				AA000621AAAAAAAAAAAA0001 /* NotchWidgetTests */,
 				AA000006AAAAAAAAAAAA0001 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -80,6 +126,7 @@
 			isa = PBXGroup;
 			children = (
 				AA000020AAAAAAAAAAAA0001 /* Notcheee.app */,
+				AA000620AAAAAAAAAAAA0001 /* NotchWidgetTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -89,6 +136,7 @@
 			children = (
 				AA000101AAAAAAAAAAAA0001 /* NotchWidgetApp.swift */,
 				AA000102AAAAAAAAAAAA0001 /* AppDelegate.swift */,
+				AA000530AAAAAAAAAAAA0001 /* AppEnv.swift */,
 				AA000103AAAAAAAAAAAA0001 /* NotchWindowController.swift */,
 				AA000104AAAAAAAAAAAA0001 /* NotchState.swift */,
 				AA000105AAAAAAAAAAAA0001 /* NotchContainerView.swift */,
@@ -98,6 +146,14 @@
 				AA000504AAAAAAAAAAAA0001 /* SnipCapture.swift */,
 				AA000513AAAAAAAAAAAA0001 /* CalendarService.swift */,
 				AA000514AAAAAAAAAAAA0001 /* ReminderSync.swift */,
+				AA000520AAAAAAAAAAAA0001 /* SystemMonitor.swift */,
+				AA000522AAAAAAAAAAAA0001 /* Spotify.swift */,
+				AA000524AAAAAAAAAAAA0001 /* LiveActivity.swift */,
+				AA000526AAAAAAAAAAAA0001 /* AudioPulse.swift */,
+				AA000528AAAAAAAAAAAA0001 /* LockScreen.swift */,
+				AA000527AAAAAAAAAAAA0001 /* LockScreenSpace.swift */,
+				AA000519AAAAAAAAAAAA0001 /* WidgetGrid.swift */,
+				AA000518AAAAAAAAAAAA0001 /* WidgetLayout.swift */,
 				AA000516AAAAAAAAAAAA0001 /* UrgentReminders.h */,
 				AA000515AAAAAAAAAAAA0001 /* UrgentReminders.m */,
 				AA000517AAAAAAAAAAAA0001 /* NotchWidget-Bridging-Header.h */,
@@ -112,6 +168,9 @@
 			isa = PBXGroup;
 			children = (
 				AA000505AAAAAAAAAAAA0001 /* DayStripCard.swift */,
+				AA000523AAAAAAAAAAAA0001 /* MusicPanel.swift */,
+				AA000525AAAAAAAAAAAA0001 /* QuickPanels.swift */,
+				AA000529AAAAAAAAAAAA0001 /* LockScreenWidgets.swift */,
 				AA000506AAAAAAAAAAAA0001 /* FocusCard.swift */,
 				AA000507AAAAAAAAAAAA0001 /* RemindersCard.swift */,
 				AA000508AAAAAAAAAAAA0001 /* InboxCard.swift */,
@@ -119,8 +178,20 @@
 				AA000510AAAAAAAAAAAA0001 /* WorkCard.swift */,
 				AA000511AAAAAAAAAAAA0001 /* AlarmView.swift */,
 				AA000512AAAAAAAAAAAA0001 /* SettingsView.swift */,
+				AA000521AAAAAAAAAAAA0001 /* SystemWidgets.swift */,
 			);
 			path = Cards;
+			sourceTree = "<group>";
+		};
+		AA000621AAAAAAAAAAAA0001 /* NotchWidgetTests */ = {
+			isa = PBXGroup;
+			children = (
+				AA000601AAAAAAAAAAAA0001 /* ReminderParserTests.swift */,
+				AA000602AAAAAAAAAAAA0001 /* WidgetLayoutTests.swift */,
+				AA000603AAAAAAAAAAAA0001 /* SavedDataTests.swift */,
+				AA000604AAAAAAAAAAAA0001 /* NotchStateTests.swift */,
+			);
+			path = NotchWidgetTests;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -143,6 +214,22 @@
 			productReference = AA000020AAAAAAAAAAAA0001 /* Notcheee.app */;
 			productType = "com.apple.product-type.application";
 		};
+		AA000610AAAAAAAAAAAA0001 /* NotchWidgetTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AA000613AAAAAAAAAAAA0001 /* Build configuration list for PBXNativeTarget "NotchWidgetTests" */;
+			buildPhases = (
+				AA000614AAAAAAAAAAAA0001 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				AA000631AAAAAAAAAAAA0001 /* PBXTargetDependency */,
+			);
+			name = NotchWidgetTests;
+			productName = NotchWidgetTests;
+			productReference = AA000620AAAAAAAAAAAA0001 /* NotchWidgetTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -155,6 +242,10 @@
 				TargetAttributes = {
 					AA000010AAAAAAAAAAAA0001 = {
 						CreatedOnToolsVersion = 16.0;
+					};
+					AA000610AAAAAAAAAAAA0001 = {
+						CreatedOnToolsVersion = 26.0;
+						TestTargetID = AA000010AAAAAAAAAAAA0001;
 					};
 				};
 			};
@@ -172,6 +263,7 @@
 			projectRoot = "";
 			targets = (
 				AA000010AAAAAAAAAAAA0001 /* NotchWidget */,
+				AA000610AAAAAAAAAAAA0001 /* NotchWidgetTests */,
 			);
 		};
 /* End PBXProject section */
@@ -193,11 +285,24 @@
 			files = (
 				AA000101AAAAAAAAAAAA0002 /* NotchWidgetApp.swift in Sources */,
 				AA000102AAAAAAAAAAAA0002 /* AppDelegate.swift in Sources */,
+				AA000530AAAAAAAAAAAA0002 /* AppEnv.swift in Sources */,
 				AA000103AAAAAAAAAAAA0002 /* NotchWindowController.swift in Sources */,
 				AA000104AAAAAAAAAAAA0002 /* NotchState.swift in Sources */,
 				AA000105AAAAAAAAAAAA0002 /* NotchContainerView.swift in Sources */,
 				AA000513AAAAAAAAAAAA0002 /* CalendarService.swift in Sources */,
 				AA000514AAAAAAAAAAAA0002 /* ReminderSync.swift in Sources */,
+				AA000521AAAAAAAAAAAA0002 /* SystemWidgets.swift in Sources */,
+				AA000520AAAAAAAAAAAA0002 /* SystemMonitor.swift in Sources */,
+				AA000522AAAAAAAAAAAA0002 /* Spotify.swift in Sources */,
+				AA000523AAAAAAAAAAAA0002 /* MusicPanel.swift in Sources */,
+				AA000524AAAAAAAAAAAA0002 /* LiveActivity.swift in Sources */,
+				AA000525AAAAAAAAAAAA0002 /* QuickPanels.swift in Sources */,
+				AA000529AAAAAAAAAAAA0002 /* LockScreenWidgets.swift in Sources */,
+				AA000528AAAAAAAAAAAA0002 /* LockScreen.swift in Sources */,
+				AA000527AAAAAAAAAAAA0002 /* LockScreenSpace.swift in Sources */,
+				AA000526AAAAAAAAAAAA0002 /* AudioPulse.swift in Sources */,
+				AA000519AAAAAAAAAAAA0002 /* WidgetGrid.swift in Sources */,
+				AA000518AAAAAAAAAAAA0002 /* WidgetLayout.swift in Sources */,
 				AA000515AAAAAAAAAAAA0002 /* UrgentReminders.m in Sources */,
 				AA000501AAAAAAAAAAAA0002 /* Theme.swift in Sources */,
 				AA000502AAAAAAAAAAAA0002 /* Formatting.swift in Sources */,
@@ -214,7 +319,26 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		AA000614AAAAAAAAAAAA0001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AA000601AAAAAAAAAAAA0002 /* ReminderParserTests.swift in Sources */,
+				AA000602AAAAAAAAAAAA0002 /* WidgetLayoutTests.swift in Sources */,
+				AA000603AAAAAAAAAAAA0002 /* SavedDataTests.swift in Sources */,
+				AA000604AAAAAAAAAAAA0002 /* NotchStateTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		AA000631AAAAAAAAAAAA0001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = AA000010AAAAAAAAAAAA0001 /* NotchWidget */;
+			targetProxy = AA000630AAAAAAAAAAAA0001 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		AA000002AAAAAAAAAAAA0001 /* Debug */ = {
@@ -332,7 +456,10 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = NotchWidget/NotchWidget.entitlements;
-				CODE_SIGN_STYLE = Automatic;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Manual;
+				DEVELOPMENT_TEAM = W7B7V36WK4;
+				PROVISIONING_PROFILE_SPECIFIER = "";
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -347,6 +474,7 @@
 				PRODUCT_NAME = Notcheee;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "NotchWidget/NotchWidget-Bridging-Header.h";
+				SPOTIFY_CLIENT_ID = 10e1f34d33174d3fad3b03536f654982;
 				SWIFT_VERSION = 5.0;
 			};
 			name = Debug;
@@ -355,7 +483,10 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = NotchWidget/NotchWidget.entitlements;
-				CODE_SIGN_STYLE = Automatic;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Manual;
+				DEVELOPMENT_TEAM = W7B7V36WK4;
+				PROVISIONING_PROFILE_SPECIFIER = "";
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -370,9 +501,153 @@
 				PRODUCT_NAME = Notcheee;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "NotchWidget/NotchWidget-Bridging-Header.h";
+				SPOTIFY_CLIENT_ID = 10e1f34d33174d3fad3b03536f654982;
 				SWIFT_VERSION = 5.0;
 			};
 			name = Release;
+		};
+		AA000602AAAAAAAAAAAA0009 /* Testing */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_CYCLE = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG TESTING $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Testing;
+		};
+		AA000611AAAAAAAAAAAA0009 /* Testing */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = NotchWidget/NotchWidget.entitlements;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				DEVELOPMENT_TEAM = "";
+				PROVISIONING_PROFILE_SPECIFIER = "";
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_HARDENED_RUNTIME = NO;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = NotchWidget/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.harshat.NotchWidget.testing;
+				PRODUCT_NAME = Notcheee;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OBJC_BRIDGING_HEADER = "NotchWidget/NotchWidget-Bridging-Header.h";
+				SPOTIFY_CLIENT_ID = 10e1f34d33174d3fad3b03536f654982;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Testing;
+		};
+		AA000640AAAAAAAAAAAA0001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.harshat.NotchWidgetTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Notcheee.app/Contents/MacOS/Notcheee";
+			};
+			name = Debug;
+		};
+		AA000641AAAAAAAAAAAA0001 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.harshat.NotchWidgetTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Notcheee.app/Contents/MacOS/Notcheee";
+			};
+			name = Release;
+		};
+		AA000642AAAAAAAAAAAA0001 /* Testing */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.harshat.NotchWidgetTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Notcheee.app/Contents/MacOS/Notcheee";
+			};
+			name = Testing;
 		};
 /* End XCBuildConfiguration section */
 
@@ -382,6 +657,7 @@
 			buildConfigurations = (
 				AA000002AAAAAAAAAAAA0001 /* Debug */,
 				AA000003AAAAAAAAAAAA0001 /* Release */,
+				AA000602AAAAAAAAAAAA0009 /* Testing */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
@@ -391,6 +667,17 @@
 			buildConfigurations = (
 				AA000011AAAAAAAAAAAA0001 /* Debug */,
 				AA000012AAAAAAAAAAAA0001 /* Release */,
+				AA000611AAAAAAAAAAAA0009 /* Testing */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AA000613AAAAAAAAAAAA0001 /* Build configuration list for PBXNativeTarget "NotchWidgetTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AA000640AAAAAAAAAAAA0001 /* Debug */,
+				AA000641AAAAAAAAAAAA0001 /* Release */,
+				AA000642AAAAAAAAAAAA0001 /* Testing */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

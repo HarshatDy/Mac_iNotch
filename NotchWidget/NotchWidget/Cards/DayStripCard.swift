@@ -3,6 +3,7 @@ import SwiftUI
 /// "Today" timeline from 7 AM to 11 PM with Apple Calendar events, reminder dots and a now-line.
 struct DayStripCard: View {
     @Environment(NotchState.self) private var state
+    @Environment(\.widgetSpan) private var span
     private let calendar = CalendarService.shared
 
     private struct Block: Identifiable {
@@ -43,7 +44,8 @@ struct DayStripCard: View {
             CardTitle(icon: .calendar, color: NT.red) {
                 HStack(spacing: 6) {
                     Text("Today")
-                    Text(now.formatted(.dateTime.weekday(.wide).day().month(.wide)))
+                    Text(span.cols > 2 ? now.formatted(.dateTime.weekday(.wide).day().month(.wide))
+                                       : now.formatted(.dateTime.weekday(.abbreviated).day()))
                         .fontWeight(.regular)
                         .foregroundStyle(NT.tertiary)
                 }
@@ -115,6 +117,8 @@ struct DayStripCard: View {
                 }
             }
             .frame(height: 12)
+
+            UpcomingEvents(events: blocks.filter { $0.e > nh }.map { ($0.id, $0.t, $0.start, $0.c) }, span: span)
         }
         .contentShape(Rectangle())
         .onTapGesture {
@@ -122,5 +126,51 @@ struct DayStripCard: View {
             state.collapse()
         }
         .help("Open Calendar")
+    }
+}
+
+/// The rest of today's events, filling the space under the timeline: a row of chips when the widget
+/// is one row tall, a list when it's taller.
+private struct UpcomingEvents: View {
+    let events: [(id: String, title: String, start: Date, color: Color)]
+    let span: WidgetSpan
+
+    var body: some View {
+        if events.isEmpty {
+            EmptyView()
+        } else if span.rows == 1 {
+            HStack(spacing: 6) {
+                ForEach(events.prefix(span.cols >= 4 ? 4 : span.cols >= 3 ? 3 : 2), id: \.id) { e in
+                    chip(e)
+                }
+                Spacer(minLength: 0)
+            }
+            .frame(maxHeight: .infinity, alignment: .bottom)
+        } else {
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(events.prefix(span.rows * 4), id: \.id) { e in
+                    HStack(spacing: 8) {
+                        RoundedRectangle(cornerRadius: 1.5).fill(e.color).frame(width: 3, height: 14)
+                        Text(e.title).font(NT.font(12)).foregroundStyle(NT.label).lineLimit(1)
+                        Spacer(minLength: 0)
+                        Text(Fmt.time(e.start)).font(NT.font(11)).foregroundStyle(NT.tertiary)
+                    }
+                }
+            }
+            .frame(maxHeight: .infinity, alignment: .top)
+            .clipped()
+        }
+    }
+
+    private func chip(_ e: (id: String, title: String, start: Date, color: Color)) -> some View {
+        HStack(spacing: 5) {
+            Circle().fill(e.color).frame(width: 6, height: 6)
+            Text(e.title).foregroundStyle(NT.label).lineLimit(1)
+            Text(Fmt.time(e.start)).foregroundStyle(NT.tertiary).fixedSize()
+        }
+        .font(NT.font(11))
+        .padding(.horizontal, 8)
+        .frame(height: 20)
+        .background(Capsule().fill(NT.fill))
     }
 }

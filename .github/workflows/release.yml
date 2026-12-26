@@ -1,0 +1,104 @@
+# Test → build → install and launch → publish a download link.
+# Run it from GitHub: Actions → Release → Run workflow → pick a branch and a version.
+#   main          → a full release, served by the permanent "latest" link
+#   other branch  → a pre-release with its own link; "latest" doesn't change
+name: Release
+run-name: Release ${{ inputs.version }} from ${{ github.ref_name }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version, e.g. 0.4.0
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Test and build
+    if: github.ref_type == 'branch'
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
+      VERSION: ${{ inputs.version }}
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check the version
+        id: tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Version must look like 0.4.0"; exit 1; }
+          tag="v$VERSION"
+          if [[ "$GITHUB_REF_NAME" != main ]]; then
+            tag="$tag-$(tr -c 'A-Za-z0-9\n' '-' <<< "$GITHUB_REF_NAME").$GITHUB_RUN_NUMBER"
+          fi
+          if git ls-remote --exit-code origin "refs/tags/$tag" >/dev/null; then
+            echo "::error::$tag is already released; pick a higher version"; exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Run tests
+        run: ci/test.sh
+
+      - name: Build the installer
+        run: ci/build-pkg.sh "$VERSION" "$GITHUB_RUN_NUMBER"
+
+      - name: Install it and check the app launches
+        run: ci/smoke-test.sh "$VERSION"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: installer
+          path: build/dist/Notcheee.pkg
+          if-no-files-found: error
+
+      - name: Keep test results if something failed
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results
+          path: build/TestResults.xcresult
+          if-no-files-found: ignore
+
+  publish:
+    name: Publish download link
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ needs.build.outputs.tag }}
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: installer
+
+      - name: Create the release
+        run: |
+          url="https://github.com/$GH_REPO/releases/download/$TAG/Notcheee.pkg"
+          cat > notes.md <<EOF
+          **[Download Notcheee.pkg]($url)** (macOS 26 or later)
+
+          Built from \`$GITHUB_REF_NAME\` at $GITHUB_SHA.
+
+          **Install:** open the package. The first time, macOS says it can't verify the developer: click **Done**, then **System Settings → Privacy & Security → Open Anyway**. Notcheee opens by itself when the installer finishes.
+
+          **Or in Terminal, with no warning:**
+          \`\`\`bash
+          d=\$(mktemp -d) && curl -fLo "\$d/Notcheee.pkg" $url && sudo installer -pkg "\$d/Notcheee.pkg" -target /
+          \`\`\`
+          EOF
+          if [[ "$GITHUB_REF_NAME" == main ]]; then kind=--latest; else kind=--prerelease; fi
+          gh release create "$TAG" Notcheee.pkg --target "$GITHUB_SHA" --title "Notcheee $TAG" --notes-file notes.md "$kind"
+          echo "### [Download Notcheee.pkg]($url)" >> "$GITHUB_STEP_SUMMARY"

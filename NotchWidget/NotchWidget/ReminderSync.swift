@@ -10,13 +10,49 @@ struct SyncedItem: Sendable {
     let due: Date?
     let hasAlarm: Bool
     let created: Date?
+    let repeatRule: RepeatRule?
+}
+
+extension RepeatRule {
+    var ekRule: EKRecurrenceRule {
+        switch self {
+        case .daily:   return EKRecurrenceRule(recurrenceWith: .daily, interval: 1, end: nil)
+        case .weekly:  return EKRecurrenceRule(recurrenceWith: .weekly, interval: 1, end: nil)
+        case .monthly: return EKRecurrenceRule(recurrenceWith: .monthly, interval: 1, end: nil)
+        case .weekdays:
+            let days: [EKWeekday] = [.monday, .tuesday, .wednesday, .thursday, .friday]
+            return EKRecurrenceRule(recurrenceWith: .weekly, interval: 1,
+                                    daysOfTheWeek: days.map { EKRecurrenceDayOfWeek($0) },
+                                    daysOfTheMonth: nil, monthsOfTheYear: nil, weeksOfTheYear: nil,
+                                    daysOfTheYear: nil, setPositions: nil, end: nil)
+        }
+    }
+
+    /// The rules Notcheee understands; anything else (every 2 weeks, ends on…) is left alone.
+    init?(_ rule: EKRecurrenceRule?) {
+        guard let rule, rule.interval == 1, rule.recurrenceEnd == nil else { return nil }
+        let days = Set((rule.daysOfTheWeek ?? []).map(\.dayOfTheWeek.rawValue))
+        switch rule.frequency {
+        case .daily where days.isEmpty:   self = .daily
+        case .monthly where days.isEmpty && (rule.daysOfTheMonth?.count ?? 0) <= 1: self = .monthly
+        case .weekly where days.count <= 1: self = .weekly
+        case .weekly where days == Set([2, 3, 4, 5, 6]): self = .weekdays
+        default: return nil
+        }
+    }
+}
+
+/// A Reminders list the Brain Dump can show ("category" in the Brain Dump's drop-down).
+struct ReminderList: Identifiable, Equatable {
+    let id: String
+    let title: String
 }
 
 /// Mirrors Notcheee's data into Apple Reminders so it syncs over iCloud to iPhone and Apple Watch
 /// (no companion app needed — the Reminders app there shows the lists and rings the alarms).
 ///
 /// - "Notcheee"        ⇄ Up Next (two-way)
-/// - "Brain Dump"      ⇄ Brain Dump (two-way)
+/// - "Brain Dump"      ⇄ Brain Dump (two-way; any other list can be picked from the Brain Dump's drop-down)
 /// - "Notcheee Timers" ← Pomodoro / Working On end times, so the phone and watch alert when they finish
 ///
 /// Apple Reminders is the source of truth once access is granted; Notcheee keeps a local cache
@@ -36,6 +72,14 @@ final class ReminderSync {
     private(set) var access: Access
     private(set) var ready = false
     private(set) var lastError: String?
+    /// Lists the Brain Dump can show: every editable Reminders list except Notcheee's own two.
+    private(set) var brainDumpLists: [ReminderList] = []
+    /// The list the Brain Dump currently shows and adds to.
+    private(set) var brainDumpListID: String?
+
+    var brainDumpListTitle: String {
+        brainDumpLists.first { $0.id == brainDumpListID }?.title ?? Self.brainDumpName
+    }
 
     var isActive: Bool { access == .granted && ready }
 
@@ -106,11 +150,13 @@ final class ReminderSync {
         }
         ready = true
         lastError = nil
+        refreshLists()
         Self.log.notice("Reminders sync ready; Urgent API available: \(NTUrgentReminders.isAvailable, privacy: .public)")
         migrateLocalDataIfNeeded()
         upgradeExistingIfNeeded()
         clearStaleTimers()
         state?.resyncTimers()
+        processRestoreRequests()
         reload()
     }
 
@@ -177,10 +223,43 @@ final class ReminderSync {
         }
     }
 
+    // MARK: - Brain Dump list choice
+
+    /// Shows a different Reminders list in the Brain Dump. New thoughts are added to it, and
+    /// marking one done completes it in Apple Reminders.
+    func selectBrainDumpList(_ id: String) {
+        guard isActive, id != brainDumpListID,
+              let cal = store.calendar(withIdentifier: id), cal.allowsContentModifications else { return }
+        brainDumpList = cal
+        brainDumpListID = id
+        UserDefaults.standard.set(id, forKey: Keys.brainDump)
+        state?.inbox = []
+        reload()
+    }
+
+    /// Re-reads the available lists (they can be added, renamed or deleted in the Reminders app) and
+    /// falls back to the "Brain Dump" list if the chosen one is gone.
+    private func refreshLists() {
+        let excluded = Set([upNextList, timersList].compactMap { $0?.calendarIdentifier })
+        brainDumpLists = store.calendars(for: .reminder)
+            .filter { $0.allowsContentModifications && !excluded.contains($0.calendarIdentifier) }
+            .map { ReminderList(id: $0.calendarIdentifier, title: $0.title) }
+            .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        if brainDumpList.flatMap({ store.calendar(withIdentifier: $0.calendarIdentifier) }) == nil {
+            brainDumpList = resolveList(Self.brainDumpName, key: Keys.brainDump, color: NSColor(NT.teal))
+            if let list = brainDumpList, !brainDumpLists.contains(where: { $0.id == list.calendarIdentifier }) {
+                brainDumpLists.append(ReminderList(id: list.calendarIdentifier, title: list.title))
+            }
+        }
+        brainDumpListID = brainDumpList?.calendarIdentifier
+    }
+
     // MARK: - Reading
 
     func reload() {
-        guard isActive, let upNext = upNextList, let brainDump = brainDumpList else { return }
+        guard isActive else { return }
+        refreshLists()
+        guard let upNext = upNextList, let brainDump = brainDumpList else { return }
         let upNextID = upNext.calendarIdentifier
         let brainDumpID = brainDump.calendarIdentifier
         let predicate = store.predicateForIncompleteReminders(withDueDateStarting: nil, ending: nil, calendars: [upNext, brainDump])
@@ -191,7 +270,8 @@ final class ReminderSync {
                            title: r.title ?? "",
                            due: r.dueDateComponents.flatMap { Calendar.current.date(from: $0) },
                            hasAlarm: r.hasAlarms,
-                           created: r.creationDate)
+                           created: r.creationDate,
+                           repeatRule: RepeatRule(r.recurrenceRules?.first))
             }
             Task { @MainActor in
                 self?.state?.applyRemote(upNext: items.filter { $0.calendarID == upNextID },
@@ -210,6 +290,11 @@ final class ReminderSync {
         ek.calendar = list
         ek.title = r.title
         setDue(ek, r.due, alarm: r.alarm)
+        // Only written when set here, so repeats made in the Reminders app that Notcheee can't show survive.
+        if let rule = r.repeatRule, r.due != nil {
+            ek.recurrenceRules?.forEach { ek.removeRecurrenceRule($0) }
+            ek.addRecurrenceRule(rule.ekRule)
+        }
         return commit(ek, urgent: r.due != nil && r.alarm)
     }
 
@@ -230,6 +315,44 @@ final class ReminderSync {
         ek.title = title
         setDue(ek, due, alarm: true)
         return commit(ek, urgent: true)
+    }
+
+    /// Brain Dump "Tomorrow": puts a date (no time, no alarm) on the item, in its own list.
+    @discardableResult
+    func setDueDay(_ ekID: String?, _ day: Date?) -> String? {
+        guard isActive, let ek = existing(ekID) else { return ekID }
+        ek.alarms?.forEach { ek.removeAlarm($0) }
+        if let day {
+            var comps = Calendar.current.dateComponents([.year, .month, .day], from: day)
+            comps.calendar = Calendar.current
+            ek.dueDateComponents = comps
+        } else {
+            ek.dueDateComponents = nil
+        }
+        return commit(ek, urgent: false)
+    }
+
+    /// Puts a reminder back in the Brain Dump list as a plain item: no date, no alarm, not Urgent.
+    @discardableResult
+    func moveBackToBrainDump(_ ekID: String) -> Bool {
+        guard isActive, let list = brainDumpList, let ek = existing(ekID) else { return false }
+        ek.calendar = list
+        ek.alarms?.forEach { ek.removeAlarm($0) }
+        ek.dueDateComponents = nil
+        return commit(ek, urgent: false) != nil
+    }
+
+    /// One-off repairs: Application Support/Notcheee/restore-braindump.json lists Reminders item IDs
+    /// to put back in the Brain Dump list. The file is removed once handled.
+    private func processRestoreRequests() {
+        let url = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Notcheee/restore-braindump.json")
+        guard let data = try? Data(contentsOf: url),
+              let ids = try? JSONDecoder().decode([String].self, from: data) else { return }
+        let restored = ids.filter { moveBackToBrainDump($0) }
+        state?.reminders.removeAll { r in r.ekID.map(restored.contains) == true }
+        Self.log.notice("Restored \(restored.count, privacy: .public) of \(ids.count, privacy: .public) items to the Brain Dump list")
+        try? FileManager.default.removeItem(at: url)
     }
 
     func complete(_ ekID: String?) {
