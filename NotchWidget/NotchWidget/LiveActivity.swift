@@ -151,6 +151,13 @@ final class LiveEvents {
     func start(state: NotchState) {
         self.state = state
         let dnc = DistributedNotificationCenter.default()
+        // Stop beat listening while locked (see NotchState.screenLocked). Public notifications, always on.
+        dnc.addObserver(forName: Notification.Name("com.apple.screenIsLocked"), object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.state?.screenLocked = true }
+        }
+        dnc.addObserver(forName: Notification.Name("com.apple.screenIsUnlocked"), object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.state?.screenLocked = false }
+        }
         for name in ["com.spotify.client.PlaybackStateChanged", "com.apple.Music.playerInfo"] {
             dnc.addObserver(forName: Notification.Name(name), object: nil, queue: .main) { [weak self] note in
                 let info = note.userInfo ?? [:]

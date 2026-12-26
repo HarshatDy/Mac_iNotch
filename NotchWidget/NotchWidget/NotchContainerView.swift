@@ -13,7 +13,7 @@ struct NotchRootView: View {
                 // Just left of the notch (menu bar apps live on the right); its label opens leftward on hover.
                 ReviewPendingBadge()
                     .frame(width: NotchState.reviewBadgeSlot, alignment: .trailing)
-                    .offset(x: -(state.width / 2 + 8 + NotchState.reviewBadgeSlot / 2), y: (state.hwHeight - 20) / 2)
+                    .offset(x: -(state.width / 2 - state.shellOffset + 8 + NotchState.reviewBadgeSlot / 2), y: (state.hwHeight - 20) / 2)
                     .transition(.opacity)
             }
         }
@@ -42,10 +42,11 @@ private struct NotchShell: View {
                 HeaderBar(display: display)
             }
 
-            // Hardware notch
+            // Hardware notch (held in place while the shell shifts for uneven short-bar sides)
             NotchShape(radius: 12)
                 .fill(Color.black)
                 .frame(width: state.hwWidth, height: state.hwHeight)
+                .offset(x: -state.shellOffset)
 
             if display == .open {
                 HStack(spacing: 6) {
@@ -85,7 +86,9 @@ private struct NotchShell: View {
         }
         .animation(NT.ease(0.5), value: display)
         .animation(NT.ease(0.5), value: state.variant)
+        .offset(x: state.shellOffset)
         .animation(NT.ease(0.5), value: state.width)
+        .animation(NT.ease(0.5), value: state.shellOffset)
     }
 
     @ViewBuilder
@@ -169,7 +172,7 @@ private struct CompactBar: View {
             .help(music.map { "\($0.title) · \($0.artist)" + (tooltip.isEmpty ? "" : "\n\(tooltip)") } ?? tooltip)
             .padding(.leading, 14)
             .padding(.trailing, 6)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(width: state.compactWings.left, alignment: .leading)
 
             Color.clear.frame(width: state.hwWidth)
 
@@ -177,7 +180,7 @@ private struct CompactBar: View {
                 .monospacedDigit()
                 .padding(.leading, 6)
                 .padding(.trailing, 14)
-                .frame(maxWidth: .infinity, alignment: .trailing)
+                .frame(width: state.compactWings.right, alignment: .trailing)
         }
         .font(NT.rounded(12))
         .lineLimit(1)

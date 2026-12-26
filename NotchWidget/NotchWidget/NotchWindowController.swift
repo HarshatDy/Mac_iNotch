@@ -145,7 +145,7 @@ final class NotchWindowController: NSWindowController {
     private func updatePointer() {
         let p = NSEvent.mouseLocation
         let f = screen.frame
-        let shell = CGRect(x: f.midX - state.width / 2, y: f.maxY - state.height,
+        let shell = CGRect(x: f.midX - state.width / 2 + state.shellOffset, y: f.maxY - state.height,
                            width: state.width, height: state.height + 1)
         let inside = shell.contains(p) && !state.capturing
 
@@ -171,6 +171,7 @@ final class NotchWindowController: NSWindowController {
             _ = state.height
             _ = state.capturing
             _ = state.showsReviewBadge
+            _ = state.shellOffset
         } onChange: { [weak self] in
             Task { @MainActor in
                 self?.updatePointer()

@@ -13,7 +13,7 @@ import Darwin
 final class SystemMonitor {
     static let shared = SystemMonitor()
 
-    enum Feed: CaseIterable { case cpu, memory, battery, network, volume, microphone, nowPlaying }
+    enum Feed: CaseIterable { case battery, network, volume, microphone, nowPlaying, brightness, storage }
 
     struct Battery: Equatable {
         var percent: Int
@@ -38,11 +38,14 @@ final class SystemMonitor {
         var trackKey: String { "\(bundleID)|\(title)|\(artist)" }
     }
 
-    // CPU / memory
-    private(set) var cpu: Double = 0
-    private(set) var cpuHistory: [Double] = []
-    private(set) var memoryUsed: Double = 0                     // bytes
-    let memoryTotal = Double(ProcessInfo.processInfo.physicalMemory)
+    // Brightness (nil when the Mac has no backlit keyboard / built-in display)
+    private(set) var keyboardLight: Float?
+    private(set) var keyboardAuto = false
+    private(set) var displayBrightness: Float?
+    // Startup disk
+    private(set) var diskFree: Double = 0                       // bytes
+    private(set) var diskTotal: Double = 0
+    @ObservationIgnored private var diskCheckedAt: Date?
     // Battery (nil on Macs without one)
     private(set) var battery: Battery?
     // Network
@@ -70,13 +73,45 @@ final class SystemMonitor {
 
     @ObservationIgnored private var users: [Feed: Int] = [:]
     @ObservationIgnored private var timer: Timer?
-    @ObservationIgnored private var prevTicks: (idle: UInt64, total: UInt64)?
     @ObservationIgnored private var prevBytes: (rx: UInt64, tx: UInt64, at: Date)?
     @ObservationIgnored private var pathMonitor: NWPathMonitor?
     @ObservationIgnored private var micVolumeBeforeMute: Float = 1
     @ObservationIgnored private let scriptQueue = DispatchQueue(label: "com.harshat.NotchWidget.nowplaying")
 
     private init() {}
+
+    // MARK: Brightness and storage
+
+    private func updateBrightness() {
+        keyboardLight = BrightnessControl.keyboard()
+        keyboardAuto = BrightnessControl.keyboardAuto()
+        displayBrightness = BrightnessControl.display()
+    }
+
+    func setKeyboardLight(_ value: Float) {
+        BrightnessControl.setKeyboard(value)
+        keyboardLight = value
+    }
+
+    func toggleKeyboardAuto() {
+        BrightnessControl.setKeyboardAuto(!keyboardAuto)
+        keyboardAuto = BrightnessControl.keyboardAuto()
+    }
+
+    func setDisplayBrightness(_ value: Float) {
+        BrightnessControl.setDisplay(value)
+        displayBrightness = value
+    }
+
+    /// Free space changes slowly: checked at most every 30 seconds.
+    private func updateStorage() {
+        if let at = diskCheckedAt, Date().timeIntervalSince(at) < 30 { return }
+        diskCheckedAt = Date()
+        let keys: Set<URLResourceKey> = [.volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey]
+        guard let v = try? URL(fileURLWithPath: "/").resourceValues(forKeys: keys) else { return }
+        diskTotal = Double(v.volumeTotalCapacity ?? 0)
+        diskFree = Double(v.volumeAvailableCapacityForImportantUsage ?? 0)
+    }
 
     // MARK: Subscriptions
 
@@ -107,8 +142,8 @@ final class SystemMonitor {
     private func poll(only feed: Feed? = nil) {
         for f in Feed.allCases where (feed == nil || feed == f) && active(f) {
             switch f {
-            case .cpu:        updateCPU()
-            case .memory:     updateMemory()
+            case .brightness: updateBrightness()
+            case .storage:    updateStorage()
             case .battery:    updateBattery()
             case .network:    updateThroughput()
             case .volume:     updateVolume()
@@ -116,44 +151,6 @@ final class SystemMonitor {
             case .nowPlaying: refreshNowPlaying()
             }
         }
-    }
-
-    // MARK: CPU
-
-    private func updateCPU() {
-        var info = host_cpu_load_info()
-        var count = mach_msg_type_number_t(MemoryLayout<host_cpu_load_info>.stride / MemoryLayout<integer_t>.stride)
-        let kr = withUnsafeMutablePointer(to: &info) {
-            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
-                host_statistics(mach_host_self(), HOST_CPU_LOAD_INFO, $0, &count)
-            }
-        }
-        guard kr == KERN_SUCCESS else { return }
-        let user = UInt64(info.cpu_ticks.0), sys = UInt64(info.cpu_ticks.1)
-        let idle = UInt64(info.cpu_ticks.2), nice = UInt64(info.cpu_ticks.3)
-        let total = user + sys + idle + nice
-        defer { prevTicks = (idle, total) }
-        guard let prev = prevTicks, total > prev.total else { return }
-        let dTotal = Double(total - prev.total), dIdle = Double(idle - prev.idle)
-        cpu = max(0, min(1, 1 - dIdle / dTotal))
-        cpuHistory = Array((cpuHistory + [cpu]).suffix(40))
-    }
-
-    // MARK: Memory
-
-    private func updateMemory() {
-        var stats = vm_statistics64()
-        var count = mach_msg_type_number_t(MemoryLayout<vm_statistics64>.stride / MemoryLayout<integer_t>.stride)
-        let kr = withUnsafeMutablePointer(to: &stats) {
-            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
-                host_statistics64(mach_host_self(), HOST_VM_INFO64, $0, &count)
-            }
-        }
-        guard kr == KERN_SUCCESS else { return }
-        let page = Double(vm_kernel_page_size)
-        // "Memory Used" as Activity Monitor reports it: app memory + wired + compressed.
-        let appPages = Double(stats.internal_page_count) - Double(stats.purgeable_count)
-        memoryUsed = (appPages + Double(stats.wire_count) + Double(stats.compressor_page_count)) * page
     }
 
     // MARK: Battery
@@ -457,5 +454,85 @@ private enum Audio {
         var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
         guard AudioObjectGetPropertyData(dev, &addr, 0, nil, &size, &name) == noErr, let name else { return nil }
         return name.takeRetainedValue() as String
+    }
+}
+
+// MARK: - Keyboard backlight and display brightness
+
+/// Keyboard backlight (CoreBrightness) and built-in display brightness (DisplayServices). Both are
+/// private macOS frameworks with no public alternative; every call checks the API is there first,
+/// so a future macOS that changes them just hides the widgets' controls instead of crashing.
+@MainActor
+enum BrightnessControl {
+    private static let keyboardClient: (client: NSObject, id: UInt64)? = {
+        guard dlopen("/System/Library/PrivateFrameworks/CoreBrightness.framework/CoreBrightness", RTLD_NOW) != nil,
+              let cls = NSClassFromString("KeyboardBrightnessClient") as? NSObject.Type else { return nil }
+        let client = cls.init()
+        let idsSel = NSSelectorFromString("copyKeyboardBacklightIDs")
+        guard client.responds(to: idsSel),
+              let ids = client.perform(idsSel)?.takeRetainedValue() as? [NSNumber], !ids.isEmpty else { return nil }
+        // Prefer the built-in keyboard.
+        let builtInSel = NSSelectorFromString("isKeyboardBuiltIn:")
+        if client.responds(to: builtInSel) {
+            typealias Fn = @convention(c) (AnyObject, Selector, UInt64) -> Bool
+            let f = unsafeBitCast(client.method(for: builtInSel), to: Fn.self)
+            if let id = ids.first(where: { f(client, builtInSel, $0.uint64Value) }) { return (client, id.uint64Value) }
+        }
+        return (client, ids[0].uint64Value)
+    }()
+
+    private static let displayServices = dlopen("/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices", RTLD_NOW)
+
+    static func keyboard() -> Float? {
+        guard let kb = keyboardClient else { return nil }
+        let sel = NSSelectorFromString("brightnessForKeyboard:")
+        guard kb.client.responds(to: sel) else { return nil }
+        typealias Fn = @convention(c) (AnyObject, Selector, UInt64) -> Float
+        return unsafeBitCast(kb.client.method(for: sel), to: Fn.self)(kb.client, sel, kb.id)
+    }
+
+    static func setKeyboard(_ value: Float) {
+        guard let kb = keyboardClient else { return }
+        let sel = NSSelectorFromString("setBrightness:forKeyboard:")
+        guard kb.client.responds(to: sel) else { return }
+        typealias Fn = @convention(c) (AnyObject, Selector, Float, UInt64) -> Bool
+        _ = unsafeBitCast(kb.client.method(for: sel), to: Fn.self)(kb.client, sel, max(0, min(1, value)), kb.id)
+    }
+
+    static func keyboardAuto() -> Bool {
+        guard let kb = keyboardClient else { return false }
+        let sel = NSSelectorFromString("isAutoBrightnessEnabledForKeyboard:")
+        guard kb.client.responds(to: sel) else { return false }
+        typealias Fn = @convention(c) (AnyObject, Selector, UInt64) -> Bool
+        return unsafeBitCast(kb.client.method(for: sel), to: Fn.self)(kb.client, sel, kb.id)
+    }
+
+    static func setKeyboardAuto(_ on: Bool) {
+        guard let kb = keyboardClient else { return }
+        let sel = NSSelectorFromString("enableAutoBrightness:forKeyboard:")
+        guard kb.client.responds(to: sel) else { return }
+        typealias Fn = @convention(c) (AnyObject, Selector, Bool, UInt64) -> Bool
+        _ = unsafeBitCast(kb.client.method(for: sel), to: Fn.self)(kb.client, sel, on, kb.id)
+    }
+
+    /// The built-in display, if one is connected and on.
+    private static var builtInDisplay: CGDirectDisplayID? {
+        var ids = [CGDirectDisplayID](repeating: 0, count: 16)
+        var count: UInt32 = 0
+        guard CGGetOnlineDisplayList(16, &ids, &count) == .success else { return nil }
+        return ids.prefix(Int(count)).first { CGDisplayIsBuiltin($0) != 0 }
+    }
+
+    static func display() -> Float? {
+        guard let ds = displayServices, let sym = dlsym(ds, "DisplayServicesGetBrightness"), let id = builtInDisplay else { return nil }
+        typealias Fn = @convention(c) (UInt32, UnsafeMutablePointer<Float>) -> Int32
+        var value: Float = 0
+        return unsafeBitCast(sym, to: Fn.self)(id, &value) == 0 ? value : nil
+    }
+
+    static func setDisplay(_ value: Float) {
+        guard let ds = displayServices, let sym = dlsym(ds, "DisplayServicesSetBrightness"), let id = builtInDisplay else { return }
+        typealias Fn = @convention(c) (UInt32, Float) -> Int32
+        _ = unsafeBitCast(sym, to: Fn.self)(id, max(0.01, min(1, value)))
     }
 }

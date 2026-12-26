@@ -143,85 +143,6 @@ struct BatteryWidget: View {
     }
 }
 
-// MARK: - CPU
-
-struct CPUWidget: View {
-    private let monitor = SystemMonitor.shared
-
-    var body: some View {
-        Card(spacing: 8) {
-            CardTitle(icon: .cpu, color: NT.indigo) { Text("CPU") }
-            BigValue(value: "\(Int((monitor.cpu * 100).rounded()))", unit: "%", size: 30)
-            Sparkline(values: monitor.cpuHistory, color: NT.indigo)
-                .frame(maxHeight: .infinity)
-        }
-        .feeds(.cpu)
-    }
-}
-
-private struct Sparkline: View {
-    let values: [Double]      // 0…1
-    let color: Color
-
-    var body: some View {
-        GeometryReader { g in
-            let pts = points(in: g.size)
-            ZStack {
-                if pts.count > 1 {
-                    Path { p in
-                        p.move(to: CGPoint(x: pts[0].x, y: g.size.height))
-                        pts.forEach { p.addLine(to: $0) }
-                        p.addLine(to: CGPoint(x: pts[pts.count - 1].x, y: g.size.height))
-                        p.closeSubpath()
-                    }
-                    .fill(LinearGradient(colors: [color.opacity(0.35), color.opacity(0)], startPoint: .top, endPoint: .bottom))
-                    Path { p in p.addLines(pts) }
-                        .stroke(color, style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round))
-                } else {
-                    Text("Measuring…").font(NT.font(11)).foregroundStyle(NT.tertiary)
-                }
-            }
-        }
-        .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.03)))
-        .clipShape(RoundedRectangle(cornerRadius: 6))
-    }
-
-    private func points(in size: CGSize) -> [CGPoint] {
-        let slots = 40
-        let step = size.width / CGFloat(slots - 1)
-        let start = slots - values.count
-        return values.enumerated().map { i, v in
-            CGPoint(x: CGFloat(start + i) * step, y: size.height - 2 - CGFloat(v) * (size.height - 4))
-        }
-    }
-}
-
-// MARK: - Memory
-
-struct MemoryWidget: View {
-    private let monitor = SystemMonitor.shared
-
-    var body: some View {
-        let share = monitor.memoryTotal > 0 ? monitor.memoryUsed / monitor.memoryTotal : 0
-        let color = share > 0.9 ? NT.red : share > 0.75 ? NT.yellow : NT.purple
-        Card(spacing: 8) {
-            CardTitle(icon: .memory, color: NT.purple) {
-                Text("Memory")
-            } right: {
-                Text("\(Int((share * 100).rounded()))%").foregroundStyle(color)
-            }
-            Spacer(minLength: 0)
-            BigValue(value: String(format: "%.1f", monitor.memoryUsed / 1_073_741_824), unit: "GB", size: 30)
-            Meter(value: share, color: color)
-            Text("of \(SysFmt.bytes(monitor.memoryTotal)) in use")
-                .font(NT.font(11))
-                .foregroundStyle(NT.secondary)
-                .lineLimit(1)
-        }
-        .feeds(.memory)
-    }
-}
-
 // MARK: - Network
 
 struct NetworkWidget: View {
@@ -300,8 +221,9 @@ struct VolumeWidget: View {
     }
 }
 
-private struct VolumeSlider: View {
+struct VolumeSlider: View {
     let value: Double
+    var tint: Color = NT.pink
     let onChange: (Double) -> Void
     @State private var dragging: Double?
 
@@ -310,7 +232,7 @@ private struct VolumeSlider: View {
             let v = dragging ?? value
             ZStack(alignment: .leading) {
                 Capsule().fill(NT.track).frame(height: 6)
-                Capsule().fill(NT.pink).frame(width: max(6, g.size.width * v), height: 6)
+                Capsule().fill(tint).frame(width: max(6, g.size.width * v), height: 6)
                 Circle().fill(Color.white)
                     .frame(width: 14, height: 14)
                     .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
@@ -509,5 +431,213 @@ struct MicrophoneWidget: View {
             }
         }
         .feeds(.microphone)
+    }
+}
+
+// MARK: - Keyboard backlight
+
+struct KeyboardLightWidget: View {
+    private let monitor = SystemMonitor.shared
+
+    var body: some View {
+        Card(spacing: 8) {
+            CardTitle(icon: .keyboardLight, color: NT.yellow) {
+                Text("Keyboard Light")
+            } right: {
+                if monitor.keyboardLight != nil {
+                    Button { monitor.toggleKeyboardAuto() } label: {
+                        Text("Auto")
+                            .font(NT.font(10.5, .semibold))
+                            .foregroundStyle(monitor.keyboardAuto ? Color.black : NT.secondary)
+                            .padding(.horizontal, 7)
+                            .frame(height: 18)
+                            .background(Capsule().fill(monitor.keyboardAuto ? NT.yellow : Color.white.opacity(0.1)))
+                    }
+                    .buttonStyle(.plain)
+                    .help(monitor.keyboardAuto ? "Adjusting in low light (click to turn off)" : "Adjust in low light")
+                }
+            }
+            Spacer(minLength: 0)
+            if let level = monitor.keyboardLight {
+                BrightnessRow(value: level, tint: NT.yellow, lowIcon: "light.min", highIcon: "light.max") {
+                    monitor.setKeyboardLight(Float($0))
+                }
+            } else {
+                Text("This Mac’s keyboard light can’t be controlled.")
+                    .font(NT.font(11))
+                    .foregroundStyle(NT.tertiary)
+            }
+        }
+        .feeds(.brightness)
+    }
+}
+
+// MARK: - Display brightness
+
+struct DisplayBrightnessWidget: View {
+    private let monitor = SystemMonitor.shared
+
+    var body: some View {
+        Card(spacing: 8) {
+            CardTitle(icon: .sun, color: NT.orange) { Text("Display") }
+            Spacer(minLength: 0)
+            if let level = monitor.displayBrightness {
+                BrightnessRow(value: level, tint: NT.orange, lowIcon: "sun.min", highIcon: "sun.max.fill") {
+                    monitor.setDisplayBrightness(Float($0))
+                }
+            } else {
+                Text("Only the built-in display can be dimmed here.")
+                    .font(NT.font(11))
+                    .foregroundStyle(NT.tertiary)
+            }
+        }
+        .feeds(.brightness)
+    }
+}
+
+/// Percentage plus a slider between dim and bright icons.
+private struct BrightnessRow: View {
+    let value: Float
+    let tint: Color
+    let lowIcon: String
+    let highIcon: String
+    let onChange: (Double) -> Void
+
+    var body: some View {
+        BigValue(value: "\(Int((value * 100).rounded()))", unit: "%", size: 30)
+        HStack(spacing: 8) {
+            Image(systemName: lowIcon).font(.system(size: 10, weight: .semibold)).foregroundStyle(NT.tertiary)
+            VolumeSlider(value: Double(value), tint: tint, onChange: onChange)
+            Image(systemName: highIcon).font(.system(size: 12, weight: .semibold)).foregroundStyle(NT.secondary)
+        }
+    }
+}
+
+// MARK: - Calendar (month)
+
+struct MonthCalendarWidget: View {
+    @Environment(NotchState.self) private var state
+    @Environment(\.widgetSpan) private var span
+    private let calendar = CalendarService.shared
+
+    var body: some View {
+        let now = state.now
+        Card(spacing: 6) {
+            if span.cols > 1 && span.rows == 1 {
+                HStack(alignment: .top, spacing: 16) {
+                    MonthGrid(now: now, compact: true)
+                        .frame(maxWidth: .infinity)
+                    agenda(now)
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                }
+            } else {
+                MonthGrid(now: now, compact: span.rows == 1)
+                if span.rows > 1 { agenda(now) }
+            }
+        }
+        .onTapGesture { calendar.openCalendarApp() }
+        .help("Open Calendar")
+    }
+
+    @ViewBuilder
+    private func agenda(_ now: Date) -> some View {
+        let upcoming = calendar.events.filter { $0.end > now }.prefix(3)
+        VStack(alignment: .leading, spacing: 6) {
+            Text(now.formatted(.dateTime.weekday(.wide).day()))
+                .font(NT.font(12, .semibold))
+                .foregroundStyle(NT.red)
+            if upcoming.isEmpty {
+                Text(calendar.access == .granted ? "No more events today" : "Allow Calendar in Today to see events")
+                    .font(NT.font(11))
+                    .foregroundStyle(NT.tertiary)
+            }
+            ForEach(Array(upcoming)) { e in
+                HStack(spacing: 7) {
+                    Capsule().fill(e.color).frame(width: 3, height: 26)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(e.title).font(NT.font(11.5, .medium)).foregroundStyle(NT.label).lineLimit(1)
+                        Text(e.start.formatted(date: .omitted, time: .shortened))
+                            .font(NT.font(10.5)).foregroundStyle(NT.secondary)
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+        }
+    }
+}
+
+/// The current month, Monday or Sunday first as the system calendar says, today circled in red.
+private struct MonthGrid: View {
+    let now: Date
+    let compact: Bool
+
+    var body: some View {
+        let cal = Calendar.current
+        let month = cal.dateInterval(of: .month, for: now)!
+        let days = cal.range(of: .day, in: .month, for: now)!.count
+        let lead = (cal.component(.weekday, from: month.start) - cal.firstWeekday + 7) % 7
+        let today = cal.component(.day, from: now)
+        let symbols = cal.veryShortStandaloneWeekdaySymbols
+        let ordered = Array(symbols[(cal.firstWeekday - 1)...] + symbols[..<(cal.firstWeekday - 1)])
+        let cells: [Int?] = Array(repeating: nil, count: lead) + (1...days).map { $0 }
+        let fs: CGFloat = compact ? 9.5 : 11.5
+
+        VStack(alignment: .leading, spacing: compact ? 3 : 5) {
+            Text(now.formatted(.dateTime.month(.wide)).uppercased())
+                .font(NT.font(compact ? 10.5 : 12, .bold))
+                .foregroundStyle(NT.red)
+            Grid(horizontalSpacing: 0, verticalSpacing: compact ? 1 : 3) {
+                GridRow {
+                    ForEach(Array(ordered.enumerated()), id: \.offset) { _, d in
+                        Text(d).font(NT.font(fs - 1, .semibold)).foregroundStyle(NT.tertiary).frame(maxWidth: .infinity)
+                    }
+                }
+                ForEach(0..<((cells.count + 6) / 7), id: \.self) { week in
+                    GridRow {
+                        ForEach(0..<7, id: \.self) { i in
+                            let idx = week * 7 + i
+                            let day = idx < cells.count ? cells[idx] : nil
+                            Text(day.map(String.init) ?? "")
+                                .font(NT.font(fs, day == today ? .bold : .medium))
+                                .monospacedDigit()
+                                .foregroundStyle(day == today ? Color.white : NT.label)
+                                .frame(width: fs * 1.8, height: fs * 1.8)
+                                .background(Circle().fill(day == today ? NT.red : .clear))
+                                .frame(maxWidth: .infinity)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Storage
+
+struct StorageWidget: View {
+    private let monitor = SystemMonitor.shared
+    @Environment(\.widgetSpan) private var span
+
+    var body: some View {
+        let used = max(0, monitor.diskTotal - monitor.diskFree)
+        let share = monitor.diskTotal > 0 ? used / monitor.diskTotal : 0
+        let color = share > 0.9 ? NT.red : share > 0.8 ? NT.yellow : NT.indigo
+        Card(spacing: 8) {
+            CardTitle(icon: .disk, color: NT.indigo) {
+                Text("Storage")
+            } right: {
+                if span.cols > 1 {
+                    Text("Macintosh HD").fontWeight(.regular).foregroundStyle(NT.tertiary)
+                }
+            }
+            Spacer(minLength: 0)
+            BigValue(value: SysFmt.bytes(monitor.diskFree), unit: "free", size: 26, color: NT.label)
+            Meter(value: share, color: color)
+            Text("\(SysFmt.bytes(used)) of \(SysFmt.bytes(monitor.diskTotal)) used")
+                .font(NT.font(11))
+                .foregroundStyle(NT.secondary)
+                .lineLimit(1)
+        }
+        .feeds(.storage)
     }
 }

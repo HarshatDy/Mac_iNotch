@@ -52,7 +52,8 @@ enum NIcon {
     case area, window, display, calendar, eye, scope, viewfinder, timer, chevronLeft, gear
     case clock, battery, bolt, cpu, memory, network, speakerSlash, music, mic, micSlash
     case backward, forward, grid, minus, resize, arrowDown, arrowUp
-    case repeatIcon, list, folder, copy, chevronDown
+    case repeatIcon, list, folder, copy, chevronDown, launch
+    case keyboardLight, sun, disk
 
     var symbol: String {
         switch self {
@@ -92,6 +93,10 @@ enum NIcon {
         case .grid:         return "square.grid.2x2"
         case .minus:        return "minus"
         case .resize:       return "arrow.up.left.and.arrow.down.right"
+        case .launch:       return "arrow.up.forward.app"
+        case .keyboardLight: return "light.max"
+        case .sun:          return "sun.max.fill"
+        case .disk:         return "internaldrive"
         case .arrowDown:    return "arrow.down"
         case .arrowUp:      return "arrow.up"
         case .repeatIcon:   return "repeat"

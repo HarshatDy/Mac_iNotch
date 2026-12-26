@@ -46,6 +46,7 @@ struct SettingsView: View {
             LiveNotchSection()
             QuickCaptureSection()
             ReviewSection()
+            LockScreenSection()
             PomodoroSection()
             SpotifySection()
             }
@@ -56,7 +57,7 @@ struct SettingsView: View {
 }
 
 /// Rounded group used by each Settings section.
-private struct SettingsGroup<Content: View>: View {
+struct SettingsGroup<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
@@ -68,7 +69,7 @@ private struct SettingsGroup<Content: View>: View {
     }
 }
 
-private struct SectionHeader: View {
+struct SectionHeader: View {
     let title: String
     let detail: String
 
@@ -148,7 +149,7 @@ private struct SongBannerOptions: View {
     }
 }
 
-private struct SwitchRow: View {
+struct SwitchRow: View {
     let title: String
     @Binding var isOn: Bool
 

@@ -26,6 +26,7 @@ source is Apple Calendar (read-only).
 | **Quick Capture** | Press **⌃⌥N** (changeable in Settings) in any app: a field drops out of the notch. Return saves it to Brain Dump, or to Heads Up when it has a time (`Call mom 6pm`). Tab or the chip switches where it goes; Esc closes. |
 | **End-of-day review** | At 6 PM (changeable, or *Review My Day* in the menu bar) the notch shows what you finished today, focus time, Working On tasks (actual vs planned minutes) and what's still open: missed reminders and Brain Dump thoughts, each with **Tomorrow** and **Done**, plus **Move all to tomorrow**. |
 | **Editable layout** | The expanded panel is a 4 × 3 grid. Add and remove widgets from the **widget basket**, drag to rearrange, and pick a size — Small 1×1, Wide 2×1, Tall 1×2, Large 2×2 or Full width 4×1. Empty space is always filled by stretching neighbouring widgets. |
+| **Lock screen widgets** | Optional, **off by default**: Now Playing, a big clock, Up next, Timers, Today, Battery and Brain Dump over the Mac's lock screen while it's locked. Uses private macOS calls — see [Lock screen widgets](#lock-screen-widgets). |
 | **Settings** | Right-click the notch, or click the gear in the expanded panel. |
 
 Works on Macs without a notch too — it draws its own notch at the top centre of the screen.
@@ -57,8 +58,10 @@ design_handoff_notch_widget/
 │       ├── CalendarService.swift    Apple Calendar (EventKit) access
 │       ├── Alerts.swift             Break chime / haptics, "Working On" notifications
 │       ├── SnipCapture.swift        Snip selection overlay and flash
+│       ├── LockScreen.swift         Lock screen widgets: settings model, lock detection, windows
+│       ├── LockScreenSpace.swift    The only private-API code (SkyLight), behind the Settings flag
 │       ├── Cards/                   One file per panel card (DayStrip, Focus, Reminders, Inbox,
-│       │                            Snips, Work, Alarm, Settings)
+│       │                            Snips, Work, Alarm, Settings, LockScreenWidgets)
 │       ├── Info.plist
 │       └── NotchWidget.entitlements
 ├── scripts/install.sh               Build + install into /Applications in one step
@@ -185,6 +188,106 @@ it only talks to apps that are already running.
 
 ---
 
+## Lock screen widgets
+
+**Settings → Lock Screen.** Off by default.
+
+### What it does
+
+While your Mac is locked, Notcheee can show widgets over the lock screen:
+
+| Widget | Shows |
+|---|---|
+| **Now Playing** | Large cover, song, artist, progress. Glows in the cover's colour and thumps, following the **Song banner** Glow and Thump settings. On the lock screen the thump is the steady pulse, not the music's real beat: listening to the beat uses a screen-capture audio stream, and macOS would then show *"Your screen is being observed"* on the lock screen. Notcheee stops beat listening whenever the screen locks. |
+| **Clock & date** | Big time and date in the notch's rounded style. |
+| **Up next** | Today's next Calendar event and your next Heads Up reminder. |
+| **Timers** | Running Pomodoro and Working On task, with rings. |
+| **Today** | Focus minutes, sessions and items finished today. |
+| **Battery** | Charge, charging state, time left or to full. |
+| **Brain Dump** | How many thoughts are waiting. |
+
+- **Put widgets anywhere** except the two protected areas (system clock and password). Settings → Lock Screen → **Edit layout**
+  (or double-click the live preview, or *Edit lock screen widgets* in the menu bar's Prototype controls)
+  opens a full-screen editor over a mock lock screen. Drag a widget wherever you like. If you drop it on
+  a protected area, off screen or on another widget, it outlines red and then slides to the nearest
+  free spot. Positions are saved as a share of the screen, so they survive resolution changes.
+- **Same sizes as the notch widgets**: Small 1×1, Wide 2×1, Tall 1×2, Large 2×2 and Full width 4×1
+  (a cell is 168 pt). Resize the same way as in the notch: pull a widget's corner grip in the editor
+  and it snaps to the nearest size that fits, while the others spring out of the way. You can also hover
+  it for the size chips (and ✕ to hide it), or use the S / W / T / L / Full picker in Settings. Each widget lays itself out for its size; for
+  example Now Playing goes from cover-and-title (Small) to a big cover with controls (Large).
+- **Arrangements** (*Around the clock*, *Bottom row*, *Left column*) in the editor or Settings place
+  everything from scratch as a starting point to drag from.
+- Live, a widget with nothing to show (no music, no timer running) is simply left out, and its spot stays
+  empty.
+- **Widget style**: **Liquid Glass** (default) uses macOS 26's own glass material, so the lock screen
+  shows through, blurred and refracted. **Solid** is an opaque dark card in the notch's colours that reads
+  the same on any wallpaper. It's in Settings → Lock Screen and in the editor's toolbar, and applies to
+  every widget. The clock always floats without a card.
+- **Show details on lock screen** (off by default): event, reminder, task and Brain Dump titles. With it
+  off you only see that something is there ("Event", "Reminder", "3 thoughts waiting"), like
+  notification previews.
+- **Allow media buttons on lock screen** (off by default): Now Playing is display-only unless you turn this
+  on. Then only previous / play-pause / next take clicks, from a small window of their own that sits
+  exactly over the buttons and never takes typing.
+- Two areas are protected (dashed in the editor and the preview), and no widget can be placed there:
+  - **System clock**: the top middle of the screen, where the notch sits and macOS 26 draws its date and
+    big clock (about the top third). Widgets saved there earlier move to the nearest free spot.
+  - **Password**: the bottom middle, where macOS shows your picture, the password field and the Touch ID
+    hint (about the bottom third, 460 pt wide at most).
+- *Around the clock* puts widgets either side of the system clock, and Notcheee's own clock just below it.
+
+It uses data Notcheee already has (music, battery, Calendar, reminders, timers, day log). It asks for no
+new permission.
+
+### How it works
+
+macOS draws the lock screen in its own window-server *space* above every normal window, so no window
+level can reach it. WidgetKit can't place widgets there either. Notcheee does what open-source notch apps
+do (e.g. [SkyLightWindow](https://github.com/Lakr233/SkyLightWindow), used by Atoll and NotchMac):
+
+1. Lock and unlock are detected with the `com.apple.screenIsLocked` / `com.apple.screenIsUnlocked`
+   distributed notifications. While the overlay shows, it also checks the session's lock flag every
+   2 seconds (`CGSessionCopyCurrentDictionary`), in case an unlock notification is missed.
+2. On lock it makes a private space and puts it at absolute level 400, the level macOS uses for
+   Notification Center at the lock screen. It then moves one transparent, full-screen window into that
+   space. These are private SkyLight calls (`SLSMainConnectionID`, `SLSSpaceCreate`,
+   `SLSSpaceSetAbsoluteLevel`, `SLSSpaceAddWindowsAndRemoveFromSpaces`, `SLSShowSpaces`), all in
+   `LockScreenSpace.swift`.
+3. On unlock, or when the screen saver starts, the display sleeps or you switch users, the windows are
+   closed and the space is hidden and destroyed (`SLSHideSpaces`, `SLSSpaceDestroy`). Nothing renders,
+   animates or polls while it isn't on screen.
+
+The window can't become key or main and doesn't activate the app, so it never takes keyboard focus. It
+also ignores the mouse, so clicks go through to the lock screen. The only exception is the optional
+media-button strip.
+
+### Risks of the private calls
+
+- **They can change or disappear in any macOS update.** Each call is looked up at run time. If any is
+  missing, nothing is called, nothing is shown, and the reason is logged and shown in Settings.
+- **A call that keeps its name but changes its arguments can't be detected** and could crash Notcheee
+  (the app, not macOS). That's why the feature is off by default.
+- **Level 400 is above the password field.** The overlay never takes keyboard input and leaves the
+  password area empty. It exists only while locked, so it can't cover the desktop or admin prompts.
+- **Media buttons while locked**: they send the same AppleScript commands as the Now Playing widget.
+  Whether the player responds while the Mac is locked is up to macOS.
+- **No entitlement or paid membership is needed.** The app isn't sandboxed and keeps its free Apple
+  Development signing.
+
+### Turning it off
+
+Settings → Lock Screen → turn off **Show widgets on the lock screen**. This removes any overlay right
+away and stops listening for lock events; none of the private calls are made while it's off. If Notcheee
+ever misbehaves at the lock screen, unlock as usual (the overlay never blocks it), or quit Notcheee from
+the menu bar. To see what it did, run:
+
+```bash
+log show --last 1h --predicate 'subsystem == "com.harshat.NotchWidget" AND category == "lockscreen"'
+```
+
+---
+
 ## Running it on another Mac
 
 The app is signed with a free **Apple Development** certificate (a personal team from an Apple ID;
@@ -241,6 +344,7 @@ tccutil reset Calendar com.harshat.NotchWidget
 | Spotify: *Spotify only allows this with a Premium account* | Spotify only lets Premium accounts use playlist and queue control in apps like Notcheee. Album art and controls still work. |
 | Spotify: *Open Spotify and play something first* | Spotify needs an active player; start any song in the Spotify app, then try again. |
 | Build fails with a signing error | Your Mac doesn't have this project's Apple Development certificate. In Xcode, select the **NotchWidget** target → **Signing & Capabilities** and choose your own team, or **Sign to Run Locally**. |
+| Lock screen widgets don't appear | Check Settings → Lock Screen is on and doesn't show *Not available on this Mac*. Use **Edit layout** to check the layout. Then lock with ⌃⌘Q and run the `log show` command from [Lock screen widgets](#lock-screen-widgets). |
 | Song banner pulses steadily instead of with the music | Notcheee needs **Screen & System Audio Recording**: Settings → Live notch → **Allow**, turn on Notcheee in System Settings, then reopen Notcheee. If several *Notcheee* entries are listed (left over from older builds), remove them with **−** and allow the current one. |
 
 ---

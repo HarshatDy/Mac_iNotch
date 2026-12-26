@@ -17,6 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         }
         ReminderSync.shared.start(state: NotchState.shared)
         LiveEvents.shared.start(state: NotchState.shared)
+        LockScreenController.shared.start(state: NotchState.shared)
         GlobalHotKey.shared.action = { NotchState.shared.openQuickCapture() }
         NotchState.shared.hotKeyFailed = !GlobalHotKey.shared.register(NotchState.shared.prefs.hotKey)
     }
@@ -29,6 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        LockScreenController.shared.shutdown()
         NotchState.shared.shutdown()
         windowController?.close()
     }
@@ -50,6 +52,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         menu.addItem(withTitle: "Show charging banner", action: #selector(chargingBanner), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Show headphones banner", action: #selector(audioBanner), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Show review pending icon", action: #selector(reviewPending), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Edit lock screen widgets", action: #selector(lockPreview), keyEquivalent: "").target = self
         menu.addItem(.separator())
         #endif
         menu.addItem(withTitle: "Quick Capture", action: #selector(quickCapture), keyEquivalent: "").target = self
@@ -72,6 +75,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
                                               artist: np?.artist ?? "The Weeknd",
                                               bundleID: np?.bundleID ?? "com.spotify.client"))
     }
+    @objc private func lockPreview()    { LockScreenController.shared.showPreview() }
     @objc private func reviewPending()  { NotchState.shared.simulateReviewPending() }
     @objc private func chargingBanner() { NotchState.shared.showActivity(.charging(percent: 76)) }
     @objc private func audioBanner()    { NotchState.shared.showActivity(.audioDevice(name: "AirPods Pro", headphones: true)) }

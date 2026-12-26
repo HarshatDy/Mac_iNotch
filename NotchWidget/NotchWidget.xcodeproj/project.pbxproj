@@ -35,6 +35,9 @@
 		AA000523AAAAAAAAAAAA0002 /* MusicPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000523AAAAAAAAAAAA0001; };
 		AA000524AAAAAAAAAAAA0002 /* LiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000524AAAAAAAAAAAA0001; };
 		AA000525AAAAAAAAAAAA0002 /* QuickPanels.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000525AAAAAAAAAAAA0001; };
+		AA000529AAAAAAAAAAAA0002 /* LockScreenWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000529AAAAAAAAAAAA0001; };
+		AA000528AAAAAAAAAAAA0002 /* LockScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000528AAAAAAAAAAAA0001; };
+		AA000527AAAAAAAAAAAA0002 /* LockScreenSpace.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000527AAAAAAAAAAAA0001; };
 		AA000526AAAAAAAAAAAA0002 /* AudioPulse.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000526AAAAAAAAAAAA0001; };
 /* End PBXBuildFile section */
 
@@ -71,6 +74,9 @@
 		AA000523AAAAAAAAAAAA0001 /* MusicPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicPanel.swift; sourceTree = "<group>"; };
 		AA000524AAAAAAAAAAAA0001 /* LiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveActivity.swift; sourceTree = "<group>"; };
 		AA000525AAAAAAAAAAAA0001 /* QuickPanels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickPanels.swift; sourceTree = "<group>"; };
+		AA000529AAAAAAAAAAAA0001 /* LockScreenWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LockScreenWidgets.swift; sourceTree = "<group>"; };
+		AA000528AAAAAAAAAAAA0001 /* LockScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LockScreen.swift; sourceTree = "<group>"; };
+		AA000527AAAAAAAAAAAA0001 /* LockScreenSpace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LockScreenSpace.swift; sourceTree = "<group>"; };
 		AA000526AAAAAAAAAAAA0001 /* AudioPulse.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioPulse.swift; sourceTree = "<group>"; };
 		AA000521AAAAAAAAAAAA0001 /* SystemWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemWidgets.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -120,6 +126,8 @@
 				AA000522AAAAAAAAAAAA0001 /* Spotify.swift */,
 				AA000524AAAAAAAAAAAA0001 /* LiveActivity.swift */,
 				AA000526AAAAAAAAAAAA0001 /* AudioPulse.swift */,
+				AA000528AAAAAAAAAAAA0001 /* LockScreen.swift */,
+				AA000527AAAAAAAAAAAA0001 /* LockScreenSpace.swift */,
 				AA000519AAAAAAAAAAAA0001 /* WidgetGrid.swift */,
 				AA000518AAAAAAAAAAAA0001 /* WidgetLayout.swift */,
 				AA000516AAAAAAAAAAAA0001 /* UrgentReminders.h */,
@@ -138,6 +146,7 @@
 				AA000505AAAAAAAAAAAA0001 /* DayStripCard.swift */,
 				AA000523AAAAAAAAAAAA0001 /* MusicPanel.swift */,
 				AA000525AAAAAAAAAAAA0001 /* QuickPanels.swift */,
+				AA000529AAAAAAAAAAAA0001 /* LockScreenWidgets.swift */,
 				AA000506AAAAAAAAAAAA0001 /* FocusCard.swift */,
 				AA000507AAAAAAAAAAAA0001 /* RemindersCard.swift */,
 				AA000508AAAAAAAAAAAA0001 /* InboxCard.swift */,
@@ -231,6 +240,9 @@
 				AA000523AAAAAAAAAAAA0002 /* MusicPanel.swift in Sources */,
 				AA000524AAAAAAAAAAAA0002 /* LiveActivity.swift in Sources */,
 				AA000525AAAAAAAAAAAA0002 /* QuickPanels.swift in Sources */,
+				AA000529AAAAAAAAAAAA0002 /* LockScreenWidgets.swift in Sources */,
+				AA000528AAAAAAAAAAAA0002 /* LockScreen.swift in Sources */,
+				AA000527AAAAAAAAAAAA0002 /* LockScreenSpace.swift in Sources */,
 				AA000526AAAAAAAAAAAA0002 /* AudioPulse.swift in Sources */,
 				AA000519AAAAAAAAAAAA0002 /* WidgetGrid.swift in Sources */,
 				AA000518AAAAAAAAAAAA0002 /* WidgetLayout.swift in Sources */,

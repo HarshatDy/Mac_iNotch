@@ -150,6 +150,7 @@ private enum Store {
     static let focusDay  = "nw2_focus_day"
     static let prefs     = "nw2_prefs"
     static let dayLog    = "nw2_day_log"
+    static let lock      = "nw2_lock_screen"
 
     static func load<T: Decodable>(_ key: String, default fallback: @autoclosure () -> T) -> T {
         guard let data = UserDefaults.standard.data(forKey: key),
@@ -211,6 +212,16 @@ final class NotchState {
             syncPulse()
         }
     }
+    /// Lock screen widgets (feature flag, widgets, placement).
+    var lockPrefs: LockPrefs {
+        didSet {
+            Store.save(Store.lock, lockPrefs)
+            LockScreenController.shared.prefsChanged()
+        }
+    }
+    /// The screen is locked. Beat listening (a screen-capture audio stream) is never run while locked:
+    /// macOS would show "Your screen is being observed" on the lock screen.
+    var screenLocked = false { didSet { if screenLocked != oldValue { syncPulse() } } }
     /// What got finished today (reminders, Brain Dump thoughts, Working On tasks).
     private(set) var dayLog: DayLog { didSet { Store.save(Store.dayLog, dayLog) } }
     /// The chosen shortcut couldn't be registered (another app has it).
@@ -247,7 +258,7 @@ final class NotchState {
     private func syncPulse() {
         var musicBanner = false
         if display == .activity, case .music = currentActivity { musicBanner = true }
-        if musicBanner && prefs.bannerThump && prefs.liveBeat { AudioPulse.shared.start() } else { AudioPulse.shared.stop() }
+        if musicBanner && !screenLocked && prefs.bannerThump && prefs.liveBeat { AudioPulse.shared.start() } else { AudioPulse.shared.stop() }
     }
     /// The song playing now (from Music / Spotify announcements), for the short bar.
     var music: MiniTrack? {
@@ -256,6 +267,20 @@ final class NotchState {
             syncPulse()
         }
     }
+    /// Width of the short bar on each side of the notch. With music and no timer, the right side only
+    /// holds the small waveform, so it's narrower than the left (cover + title).
+    var compactWings: (left: CGFloat, right: CGFloat) {
+        guard variant == .short else { return (0, 0) }
+        guard barShowsMusic else { return (75, 75) }
+        let timer = pomo.active || activeTask != nil
+        return (110, timer ? 75 : 40)
+    }
+
+    /// Horizontal shift of the shell that keeps the notch centred when the two sides differ.
+    var shellOffset: CGFloat {
+        display == .compact ? (compactWings.right - compactWings.left) / 2 : 0
+    }
+
     /// The short bar shows the cover and song while music plays.
     var barShowsMusic: Bool { prefs.barMusic && music?.playing == true && variant == .short }
     /// Quick Capture field (global shortcut).
@@ -313,7 +338,7 @@ final class NotchState {
         activeTask = Store.load(Store.active, default: nil)
         alertType = Store.load(Store.alert, default: .sound)
         variant = Store.load(Store.variant, default: .short)
-        widgets = Store.load(Store.widgets, default: WidgetLayout.defaults)
+        widgets = WidgetLayout.pinned(WidgetLayout.decode(UserDefaults.standard.data(forKey: Store.widgets)) ?? WidgetLayout.defaults)
         let pomoSettings = Store.load(Store.pomo, default: PomoSettings())
         self.pomoSettings = pomoSettings
         let today = Store.load(Store.focusDay, default: FocusDay(day: FocusDay.key(now)))
@@ -322,6 +347,7 @@ final class NotchState {
         focusSessionsToday = focusDay.sessions
         pomo = Pomodoro(remaining: pomoSettings.focus * 60, total: pomoSettings.focus * 60)
         prefs = Store.load(Store.prefs, default: NotchPrefs())
+        lockPrefs = Store.load(Store.lock, default: LockPrefs())
         let log = Store.load(Store.dayLog, default: DayLog(day: FocusDay.key(now)))
         dayLog = log.day == FocusDay.key(now) ? log : DayLog(day: FocusDay.key(now))
         ReminderNotifier.sync(reminders)
@@ -362,7 +388,7 @@ final class NotchState {
         case .activity:        return hwWidth + 2 * Self.activityWing
         case .capture:         return max(hwWidth + 200, 560)
         case .alarm:           return 640
-        case .compact:         return variant == .short ? hwWidth + 150 + (barShowsMusic ? 70 : 0) : hwWidth
+        case .compact:         return hwWidth + compactWings.left + compactWings.right
         }
     }
 
@@ -922,38 +948,49 @@ final class NotchState {
         }
     }
 
-    func addWidget(_ kind: WidgetKind) {
-        guard !widgets.contains(where: { $0.kind == kind }),
-              let size = WidgetLayout.sizeToAdd(kind, to: widgets) else { return }
-        widgets.append(PlacedWidget(kind: kind, size: size))
+    /// Adds `kind` at its smallest size that fits: covering `cell` (a "+" spot) or anywhere free.
+    func addWidget(_ kind: WidgetKind, at cell: Cell? = nil) {
+        guard kind != .launcher, !widgets.contains(where: { $0.kind == kind }),
+              let fit = WidgetLayout.fit(kind, covering: cell, in: WidgetLayout.place(widgets).frames) else { return }
+        widgets.append(PlacedWidget(kind: kind, size: fit.size, col: fit.at.col, row: fit.at.row))
     }
 
+    /// Adds an app, file/folder or Shortcut tile at a "+" spot.
+    func addLauncher(_ launcher: Launcher, at cell: Cell) {
+        guard let fit = WidgetLayout.fit(.launcher, covering: cell, in: WidgetLayout.place(widgets).frames) else { return }
+        widgets.append(PlacedWidget(kind: .launcher, size: fit.size, col: fit.at.col, row: fit.at.row, launcher: launcher))
+    }
+
+    /// Removing leaves its spot empty (a "+" appears there); nothing else moves.
     func removeWidget(_ id: UUID) {
         widgets.removeAll { $0.id == id }
     }
 
+    private func spot(of id: UUID) -> Cell? {
+        WidgetLayout.place(widgets).frames.first { $0.id == id }.map { Cell(col: $0.col, row: $0.row) }
+    }
+
     func canResize(_ id: UUID, to size: WidgetSize) -> Bool {
-        WidgetLayout.fits(widgets.map { $0.id == id ? PlacedWidget(id: $0.id, kind: $0.kind, size: size) : $0 })
+        guard let at = spot(of: id) else { return false }
+        return WidgetLayout.apply(widgets, id, at: at, size: size) != nil
     }
 
     func resizeWidget(_ id: UUID, to size: WidgetSize) {
-        guard canResize(id, to: size), let i = widgets.firstIndex(where: { $0.id == id }) else { return }
-        widgets[i].size = size
+        guard let at = spot(of: id), let next = WidgetLayout.apply(widgets, id, at: at, size: size) else { return }
+        widgets = next
     }
 
-    /// Moves a widget to `target`'s position in the order; ignored if the result wouldn't fit.
-    func moveWidget(_ id: UUID, to target: UUID) {
-        guard id != target,
-              let from = widgets.firstIndex(where: { $0.id == id }),
-              let to = widgets.firstIndex(where: { $0.id == target }) else { return }
-        var next = widgets
-        let item = next.remove(at: from)
-        next.insert(item, at: to)
-        if WidgetLayout.fits(next) { widgets = next }
+    /// Drops a widget at `cell`, moving whatever is in the way; ignored if the result wouldn't fit.
+    @discardableResult
+    func moveWidget(_ id: UUID, to cell: Cell) -> Bool {
+        guard let w = widgets.first(where: { $0.id == id }),
+              let next = WidgetLayout.apply(widgets, id, at: cell, size: w.size) else { return false }
+        widgets = next
+        return true
     }
 
     func resetWidgets() {
-        widgets = WidgetLayout.defaults
+        widgets = WidgetLayout.pinned(WidgetLayout.defaults)
     }
 
     // MARK: - Hover / focus
